@@ -1,0 +1,167 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { AppState } from "react-native";
+import { detectPlatform, extractUrl } from "./links";
+import { summarizeLink } from "./summarize";
+import { DEFAULT_MODEL, type Folder, type Item, type Settings } from "./types";
+
+const KEY = "recap:v1";
+const CONCURRENCY = 3;
+
+type Data = { items: Item[]; folders: Folder[]; settings: Settings };
+
+const EMPTY: Data = {
+  items: [],
+  folders: [],
+  settings: { apiKey: "", model: DEFAULT_MODEL },
+};
+
+type Store = Data & {
+  loaded: boolean;
+  addLink: (text: string) => { ok: boolean; reason?: string };
+  retry: (id: string) => void;
+  remove: (id: string) => void;
+  saveTo: (id: string, folderId: string) => void;
+  createFolder: (name: string) => Folder;
+  renameFolder: (id: string, name: string) => void;
+  deleteFolder: (id: string) => void;
+  updateSettings: (s: Partial<Settings>) => void;
+};
+
+const Ctx = createContext<Store | null>(null);
+
+export function useStore(): Store {
+  const s = useContext(Ctx);
+  if (!s) throw new Error("useStore outside StoreProvider");
+  return s;
+}
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<Data>(EMPTY);
+  const [loaded, setLoaded] = useState(false);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const running = useRef(new Set<string>());
+
+  // Load once. Items left "processing" by a killed app go back to the queue.
+  useEffect(() => {
+    AsyncStorage.getItem(KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw) as Data;
+        setData({
+          ...EMPTY,
+          ...saved,
+          settings: { ...EMPTY.settings, ...saved.settings },
+          items: (saved.items ?? []).map((i) =>
+            i.status === "processing" ? { ...i, status: "pending" } : i,
+          ),
+        });
+      })
+      .catch(() => {})
+      .finally(() => setLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    if (loaded) AsyncStorage.setItem(KEY, JSON.stringify(data)).catch(() => {});
+  }, [data, loaded]);
+
+  const patchItem = useCallback((id: string, patch: Partial<Item>) => {
+    setData((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
+  }, []);
+
+  const pump = useCallback(() => {
+    const { items, settings } = dataRef.current;
+    if (!settings.apiKey) return;
+    const queue = items.filter((i) => i.status === "pending" && !running.current.has(i.id));
+    const free = CONCURRENCY - running.current.size;
+    for (const item of queue.slice(0, Math.max(0, free))) {
+      running.current.add(item.id);
+      patchItem(item.id, { status: "processing", error: undefined });
+      summarizeLink(item.url, settings.apiKey, settings.model || DEFAULT_MODEL)
+        .then((result) => patchItem(item.id, { status: "ready", result }))
+        .catch((e: unknown) =>
+          patchItem(item.id, {
+            status: "failed",
+            error: e instanceof Error ? e.message : "Something went wrong.",
+          }),
+        )
+        .finally(() => {
+          running.current.delete(item.id);
+          setTimeout(pump, 0);
+        });
+    }
+  }, [patchItem]);
+
+  // Run the queue whenever the data changes or the app comes to the front.
+  useEffect(() => {
+    if (loaded) pump();
+  }, [data.items, data.settings.apiKey, loaded, pump]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => s === "active" && pump());
+    return () => sub.remove();
+  }, [pump]);
+
+  const addLink = useCallback((text: string) => {
+    const url = extractUrl(text);
+    if (!url) return { ok: false, reason: "No link found." };
+    const platform = detectPlatform(url);
+    if (platform === "other") return { ok: false, reason: "Only YouTube and Instagram links work." };
+    const dupe = dataRef.current.items.find((i) => i.url === url && i.status !== "failed");
+    if (dupe) return { ok: true, reason: "Already in your queue." };
+    const item: Item = { id: uid(), url, platform, status: "pending", createdAt: Date.now() };
+    setData((d) => ({ ...d, items: [item, ...d.items] }));
+    return { ok: true };
+  }, []);
+
+  const store = useMemo<Store>(
+    () => ({
+      ...data,
+      loaded,
+      addLink,
+      retry: (id) => patchItem(id, { status: "pending", error: undefined }),
+      remove: (id) => setData((d) => ({ ...d, items: d.items.filter((i) => i.id !== id) })),
+      saveTo: (id, folderId) => patchItem(id, { status: "saved", folderId, savedAt: Date.now() }),
+      createFolder: (name) => {
+        const clean = name.trim();
+        const existing = dataRef.current.folders.find(
+          (f) => f.name.toLowerCase() === clean.toLowerCase(),
+        );
+        if (existing) return existing;
+        const folder: Folder = { id: uid(), name: clean, createdAt: Date.now() };
+        setData((d) => ({ ...d, folders: [...d.folders, folder] }));
+        return folder;
+      },
+      renameFolder: (id, name) =>
+        setData((d) => ({
+          ...d,
+          folders: d.folders.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)),
+        })),
+      deleteFolder: (id) =>
+        setData((d) => ({
+          ...d,
+          folders: d.folders.filter((f) => f.id !== id),
+          // Notes in a deleted folder go back to the inbox, not the bin.
+          items: d.items.map((i) =>
+            i.folderId === id ? { ...i, folderId: undefined, status: "ready" } : i,
+          ),
+        })),
+      updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
+    }),
+    [data, loaded, addLink, patchItem],
+  );
+
+  return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
+}

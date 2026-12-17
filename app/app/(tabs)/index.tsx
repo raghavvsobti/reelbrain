@@ -1,0 +1,140 @@
+import * as Clipboard from "expo-clipboard";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { useStore } from "../../src/store";
+import { space, useTheme } from "../../src/theme";
+import { Button, Empty, sourceLabel, statusLabel, styles } from "../../src/ui";
+import type { Item } from "../../src/types";
+
+export default function Inbox() {
+  const t = useTheme();
+  const router = useRouter();
+  const { items, addLink, retry, remove, settings } = useStore();
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const inbox = items.filter((i) => i.status !== "saved");
+  const ready = inbox.filter((i) => i.status === "ready").length;
+  const busy = inbox.filter((i) => i.status === "pending" || i.status === "processing").length;
+
+  const add = async (value?: string) => {
+    const input = value ?? text;
+    const res = addLink(input);
+    setMsg(res.reason ?? (res.ok ? "Added." : null));
+    if (res.ok) setText("");
+  };
+
+  const paste = async () => {
+    const clip = await Clipboard.getStringAsync();
+    if (clip) add(clip);
+    else setMsg("Clipboard is empty.");
+  };
+
+  return (
+    <FlatList
+      style={{ backgroundColor: t.bg }}
+      contentContainerStyle={{ padding: space(4), paddingBottom: space(10) }}
+      data={inbox}
+      keyExtractor={(i) => i.id}
+      ListHeaderComponent={
+        <View style={{ marginBottom: space(4) }}>
+          {!settings.apiKey && (
+            <Pressable
+              onPress={() => router.push("/settings")}
+              style={[styles.card, { borderColor: t.accent, backgroundColor: t.soft }]}
+            >
+              <Text style={{ color: t.text, fontWeight: "700", marginBottom: space(1) }}>
+                One step left: add your free Gemini key
+              </Text>
+              <Text style={{ color: t.muted }}>Tap here. It takes one minute.</Text>
+            </Pressable>
+          )}
+
+          <View style={{ flexDirection: "row", gap: space(2) }}>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              onSubmitEditing={() => add()}
+              placeholder="Paste a YouTube or Instagram link"
+              placeholderTextColor={t.muted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="go"
+              style={[styles.input, { flex: 1, color: t.text, borderColor: t.border, backgroundColor: t.card }]}
+            />
+            {text ? (
+              <Button label="Add" onPress={() => add()} />
+            ) : (
+              <Button label="Paste" kind="ghost" onPress={paste} />
+            )}
+          </View>
+          {msg && <Text style={{ color: t.muted, marginTop: space(2) }}>{msg}</Text>}
+
+          {ready > 0 && (
+            <Button
+              label={`Review ${ready} ${ready === 1 ? "summary" : "summaries"}`}
+              onPress={() => router.push("/review")}
+              style={{ marginTop: space(4) }}
+            />
+          )}
+          {busy > 0 && (
+            <Text style={{ color: t.muted, marginTop: space(3), textAlign: "center" }}>
+              {busy} still summarizing. Keep the app open.
+            </Text>
+          )}
+        </View>
+      }
+      ListEmptyComponent={
+        <Empty
+          title="Your inbox is empty"
+          body="In Instagram or YouTube, tap Share on a Reel or Short and pick Recap. It lands here, and you keep scrolling."
+        />
+      }
+      renderItem={({ item }) => (
+        <InboxRow
+          item={item}
+          onOpen={() => item.status === "ready" && router.push({ pathname: "/review", params: { start: item.id } })}
+          onRetry={() => retry(item.id)}
+          onRemove={() => remove(item.id)}
+        />
+      )}
+    />
+  );
+}
+
+function InboxRow({
+  item,
+  onOpen,
+  onRetry,
+  onRemove,
+}: {
+  item: Item;
+  onOpen: () => void;
+  onRetry: () => void;
+  onRemove: () => void;
+}) {
+  const t = useTheme();
+  const color =
+    item.status === "failed" ? t.danger : item.status === "ready" ? t.ok : t.muted;
+  return (
+    <Pressable onPress={onOpen} style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: space(1.5) }}>
+        <Text style={[styles.label, { color: t.accent, flex: 1 }]}>{sourceLabel(item)}</Text>
+        {item.status === "processing" && <ActivityIndicator size="small" color={t.accent} />}
+      </View>
+      <Text style={{ color: t.text, fontSize: 16, fontWeight: "700" }} numberOfLines={2}>
+        {item.result?.title ?? item.url}
+      </Text>
+      <Text style={{ color, marginTop: space(1.5) }} numberOfLines={3}>
+        {statusLabel(item)}
+      </Text>
+      {item.status === "failed" && (
+        <View style={{ flexDirection: "row", gap: space(2), marginTop: space(3) }}>
+          <Button label="Retry" kind="ghost" onPress={onRetry} />
+          <Button label="Remove" kind="danger" onPress={onRemove} />
+        </View>
+      )}
+    </Pressable>
+  );
+}
