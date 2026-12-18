@@ -16,7 +16,7 @@ type Status = (message: string) => void;
 
 // Inline video is sent as base64, which adds a third. Keep the request under Google's 20 MB limit.
 const MAX_INLINE_BYTES = 14 * 1024 * 1024;
-const NO_MEDIA = "Instagram blocked this post. It may be private, or Instagram asked for a login.";
+const NO_MEDIA = "Instagram blocked this post. Log in to Instagram in Settings, or share the video file.";
 
 /** A problem with the video file that still lets us fall back to the caption. */
 class SkipMedia extends Error {}

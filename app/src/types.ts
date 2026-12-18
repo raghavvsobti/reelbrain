@@ -41,4 +41,6 @@ export type Settings = {
   provider: ProviderId;
   keys: Record<ProviderId, string>;
   models: Record<ProviderId, string>;
+  /** True after the user logs in to Instagram inside the app. The cookies stay in the phone's WebView. */
+  instagramLoggedIn?: boolean;
 };

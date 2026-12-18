@@ -1,4 +1,5 @@
 import { Platform as RNPlatform } from "react-native";
+import { fetchReelInWebView, hasInstagramWebView } from "./igBridge";
 import { instagramShortcode } from "./links";
 import { SummarizeError } from "./retry";
 
@@ -21,6 +22,20 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
   let videoUrl: string | undefined;
   let caption: string | undefined;
   const notes: string[] = [];
+  let loggedIn = false;
+
+  // 0. Open the Reel in the app's own browser view. It uses the user's Instagram login when there is one.
+  if (hasInstagramWebView()) {
+    try {
+      const seen = await fetchReelInWebView(code, shortcodeToMediaId(code));
+      loggedIn = !!seen.loggedIn;
+      if (seen.videoUrl) return { videoUrl: seen.videoUrl, caption: seen.caption };
+      caption = seen.caption;
+      notes.push(seen.loginWall ? "login needed" : "no video found in the page");
+    } catch (e) {
+      notes.push(e instanceof Error ? e.message : "in-app view failed");
+    }
+  }
 
   // 1. The same public query instagram.com runs for logged-out visitors.
   try {
@@ -49,6 +64,8 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
     }
   }
 
+  if (!videoUrl && !loggedIn)
+    throw new SummarizeError("Instagram wants a login for this Reel. Open Settings and tap Log in to Instagram. Then tap Retry.");
   if (!videoUrl && !caption && notes.length)
     throw new SummarizeError(`Instagram blocked this post (${notes.join("; ")}). Tap Retry in a minute.`);
   return { videoUrl, caption };

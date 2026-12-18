@@ -1,5 +1,6 @@
+import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { PROVIDERS, PROVIDER_IDS, listModels, pickModel } from "../../src/providers";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
@@ -9,6 +10,7 @@ import { Button, Chip, styles } from "../../src/ui";
 export default function Settings() {
   const t = useTheme();
   const { settings, updateSettings } = useStore();
+  const router = useRouter();
 
   // Drafts. Nothing is stored until Save.
   const [provider, setProvider] = useState<ProviderId>(settings.provider);
@@ -167,6 +169,25 @@ export default function Settings() {
       </View>
 
       <Button label={saved ? "Saved ✓" : "Save"} onPress={save} />
+
+      {Platform.OS !== "web" && (
+        <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
+          <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Instagram</Text>
+          <Text style={{ color: settings.instagramLoggedIn ? t.ok : t.muted, lineHeight: 21, marginBottom: space(3) }}>
+            {settings.instagramLoggedIn
+              ? "Logged in. Reelbrain opens Reels as you, so it sees what you see."
+              : "Instagram hides most Reels from visitors without a login. Log in once and Reelbrain opens Reels as you. Your password goes to Instagram only. The login stays on this phone."}
+          </Text>
+          <Button
+            label={settings.instagramLoggedIn ? "Open Instagram (log out there)" : "Log in to Instagram"}
+            kind="ghost"
+            onPress={() => router.push("/instagram-login")}
+          />
+          <Text style={{ color: t.muted, fontSize: 13, marginTop: space(2), lineHeight: 19 }}>
+            Instagram's rules forbid automated access. A few Reels a day is low risk. Use a spare account if you worry.
+          </Text>
+        </View>
+      )}
 
       <Text style={{ color: t.muted, marginTop: space(6), lineHeight: 20, fontSize: 13 }}>
         Free tiers have daily limits. Personal use stays well under them. Notes live on this device only.

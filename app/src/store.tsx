@@ -37,6 +37,7 @@ function migrateSettings(raw: unknown): Settings {
     provider: s.provider ?? "gemini",
     keys: { ...EMPTY.settings.keys, ...(s.keys ?? {}), ...(!s.keys && s.apiKey ? { gemini: s.apiKey } : {}) },
     models: { ...EMPTY.settings.models, ...(s.models ?? {}), ...(!s.models && s.model ? { gemini: s.model } : {}) },
+    instagramLoggedIn: !!s.instagramLoggedIn,
   };
 }
 

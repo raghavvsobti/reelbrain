@@ -34,6 +34,12 @@ Pick a provider in Settings.
 - Providers without speech-to-text borrow your Groq key to transcribe audio. Add one free Groq key to get that.
 - Each provider has a model dropdown. Tap Refresh list to load the models your key can use.
 
+## Instagram login
+
+Instagram hides most Reels from visitors without a login. In Settings, tap **Log in to Instagram** and sign in on Instagram's own page. Reelbrain then opens each Reel in a hidden in-app browser with your session and reads the video address from the page. Your password goes to Instagram only. The cookies stay in the phone's WebView.
+
+Instagram's rules forbid automated access. A few Reels a day is low risk, but use a spare account if you worry.
+
 If Instagram hides the video, Reelbrain summarizes the caption and says so.
 
 ### Instagram not working? Use the video file

@@ -4,6 +4,7 @@ import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { InstagramFetcher } from "../src/components/InstagramFetcher";
 import { StoreProvider, useStore } from "../src/store";
 import { useTheme } from "../src/theme";
 
@@ -51,6 +52,7 @@ function AppStack() {
     <>
       <StatusBar style="auto" />
       <ShareCatcher />
+      {Platform.OS !== "web" && <InstagramFetcher />}
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: t.bg },
@@ -63,6 +65,7 @@ function AppStack() {
         <Stack.Screen name="review" options={{ title: "Review" }} />
         <Stack.Screen name="folder/[id]" options={{ title: "" }} />
         <Stack.Screen name="note/[id]" options={{ title: "" }} />
+        <Stack.Screen name="instagram-login" options={{ title: "Instagram" }} />
         <Stack.Screen
           name="shared"
           options={{ headerShown: false, animation: "fade", gestureEnabled: false }}
