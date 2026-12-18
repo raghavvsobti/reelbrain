@@ -1,5 +1,5 @@
 import { PROMPT, parseSummary } from "./prompt";
-import { ApiError, SummarizeError, failFromResponse, readJson } from "./retry";
+import { ApiError, SummarizeError, failFromBody, failFromResponse, readJson } from "./retry";
 import type { Summary } from "./types";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -16,30 +16,54 @@ const SCHEMA = {
   required: ["title", "summary", "keyPoints", "actionItems", "tags"],
 };
 
+/**
+ * Settings that make video calls much faster. Thinking is the slowest part of a summary,
+ * and low media resolution sends about a quarter of the video tokens. Notes need neither.
+ */
+const FAST = {
+  thinkingConfig: { thinkingLevel: "low" },
+  mediaResolution: "MEDIA_RESOLUTION_LOW",
+};
+
+/** Calls generateContent. Retries once without the speed settings if a model does not accept them. */
+async function generate(apiKey: string, model: string, parts: object[], config: object): Promise<any> {
+  const send = (generationConfig: object) =>
+    fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig }),
+    });
+
+  let res = await send({ ...config, ...FAST });
+  if (res.status === 400) {
+    const body = await res.text().catch(() => "");
+    if (!/thinking|media_?resolution/i.test(body)) return failFromBody("Gemini", 400, 0, body, { model });
+    res = await send(config);
+  }
+  if (!res.ok) return failFromResponse("Gemini", res, { model });
+  return readJson(res, "Gemini");
+}
+
+function replyText(data: any): string {
+  return (data?.candidates?.[0]?.content?.parts ?? [])
+    .filter((p: { thought?: boolean }) => !p.thought)
+    .map((p: { text?: string }) => p.text ?? "")
+    .join("")
+    .trim();
+}
+
 export async function geminiGenerate(
   apiKey: string,
   model: string,
   parts: object[],
   source: Summary["source"] = "video",
 ): Promise<Summary> {
-  const res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [...parts, { text: PROMPT }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: SCHEMA,
-        temperature: 0.3,
-      },
-    }),
+  const data = await generate(apiKey, model, [...parts, { text: PROMPT }], {
+    responseMimeType: "application/json",
+    responseSchema: SCHEMA,
+    temperature: 0.3,
   });
-  if (!res.ok) return failFromResponse("Gemini", res, { model });
-
-  const data = await readJson(res, "Gemini");
-  const text: string | undefined = data?.candidates?.[0]?.content?.parts
-    ?.map((p: { text?: string }) => p.text ?? "")
-    .join("");
+  const text = replyText(data);
   if (!text) {
     const reason: string | undefined = data?.promptFeedback?.blockReason ?? data?.candidates?.[0]?.finishReason;
     // An empty reply with no block reason is a hiccup. A block reason is final.
@@ -56,20 +80,8 @@ const WATCH_PROMPT =
 
 /** Has Gemini watch a video and write down what it hears and sees. Feeds providers with no hearing. */
 export async function geminiWatch(apiKey: string, model: string, part: object): Promise<string> {
-  const res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [part, { text: WATCH_PROMPT }] }],
-      generationConfig: { temperature: 0 },
-    }),
-  });
-  if (!res.ok) return failFromResponse("Gemini", res, { model });
-  const data = await readJson(res, "Gemini");
-  const text: string = (data?.candidates?.[0]?.content?.parts ?? [])
-    .map((p: { text?: string }) => p.text ?? "")
-    .join("")
-    .trim();
+  const data = await generate(apiKey, model, [part, { text: WATCH_PROMPT }], { temperature: 0 });
+  const text = replyText(data);
   if (!text) throw new ApiError(502, "Gemini returned nothing.");
   return text;
 }

@@ -22,10 +22,22 @@ export class ApiError extends Error {
 // 529 is how Anthropic says "overloaded".
 const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504, 529]);
 
+/** A dropped or missing connection. Expo's fetch throws "fetch failed: java.net…", not a TypeError. */
+export function isNetworkError(e: unknown): boolean {
+  if (e instanceof TypeError) return true;
+  return (
+    e instanceof Error &&
+    /fetch failed|network request failed|UnknownHost|unable to resolve host|SocketTimeout|timed? ?out|ConnectException|ECONNRESET|connection (reset|abort|refused)|unreachable|SSLException/i.test(
+      e.message,
+    )
+  );
+}
+
+export const OFFLINE_MESSAGE = "No internet connection. Reelbrain retries automatically when you are back online.";
+
 export function isRetryable(e: unknown): boolean {
   if (e instanceof ApiError) return true;
-  // fetch throws a TypeError when the network drops.
-  return e instanceof TypeError;
+  return isNetworkError(e);
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

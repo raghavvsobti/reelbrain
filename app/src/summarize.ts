@@ -5,7 +5,7 @@ import { MAX_AUDIO_BYTES, chatSummary, transcribeAudio } from "./llm";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
 import { detectPlatform, youtubeWatchUrl } from "./links";
 import { PROVIDERS, PROVIDER_IDS, type ProviderInfo } from "./providers";
-import { ApiError, SummarizeError, describeFailure, isRetryable, withRetry } from "./retry";
+import { ApiError, OFFLINE_MESSAGE, SummarizeError, describeFailure, isNetworkError, isRetryable, withRetry } from "./retry";
 import type { Item, Settings, Summary } from "./types";
 import { fetchYoutubeTranscript } from "./youtube";
 
@@ -76,6 +76,8 @@ async function runWithFallback(
     } catch (e) {
       last = e;
       if (!isRetryable(e)) throw e;
+      // Offline: another model will not help.
+      if (isNetworkError(e)) throw new SummarizeError(OFFLINE_MESSAGE, true);
       if (i < models.length - 1) onStatus(`${models[i]} is busy. Trying ${models[i + 1]}…`);
     }
   }
@@ -273,7 +275,7 @@ async function transcribeReel(ear: Ear, videoUrl: string, onStatus: Status): Pro
       (n, of, e) => onStatus(`${ear.p.short} is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {
-    if (e instanceof ApiError || e instanceof TypeError) throw busyError(ear.p, e);
+    if (e instanceof ApiError || isNetworkError(e)) throw busyError(ear.p, e);
     throw e;
   } finally {
     try {
@@ -285,6 +287,7 @@ async function transcribeReel(ear: Ear, videoUrl: string, onStatus: Status): Pro
 }
 
 function busyError(p: ProviderInfo, e: unknown): SummarizeError {
+  if (isNetworkError(e)) return new SummarizeError(OFFLINE_MESSAGE, true);
   return new SummarizeError(
     `${p.short} is overloaded (${describeFailure(e)}). Tap Retry later, or switch provider in Settings.`,
     true,
@@ -317,7 +320,7 @@ async function geminiFromFile(v: LocalVideo, key: string, model: string, onStatu
       );
       part = { file_data: { mime_type: up.mimeType, file_uri: up.uri } };
     } catch (e) {
-      if (e instanceof ApiError || e instanceof TypeError) throw busyError(p, e);
+      if (e instanceof ApiError || isNetworkError(e)) throw busyError(p, e);
       throw e;
     }
   }
@@ -348,7 +351,7 @@ async function textFromFile(
       (n, of, e) => onStatus(`${ear.p.short} is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {
-    if (e instanceof ApiError || e instanceof TypeError) throw busyError(ear.p, e);
+    if (e instanceof ApiError || isNetworkError(e)) throw busyError(ear.p, e);
     throw e;
   }
   words = words.trim();

@@ -13,7 +13,7 @@ import { AppState } from "react-native";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { importVideo, type VideoInput } from "./files";
 import { discardVideo, summarizeItem } from "./summarize";
-import { SummarizeError } from "./retry";
+import { OFFLINE_MESSAGE, SummarizeError, isNetworkError } from "./retry";
 import { DEFAULT_MODELS, emptyKeys } from "./providers";
 import type { Folder, Item, Settings } from "./types";
 
@@ -127,13 +127,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         .catch((e: unknown) => {
           // Busy servers and dropped connections get a few automatic retries. Wrong keys and missing speech do not.
-          const transient = e instanceof SummarizeError ? e.transient : e instanceof TypeError;
+          const offline = !(e instanceof SummarizeError) && isNetworkError(e);
+          const transient = e instanceof SummarizeError ? e.transient : offline;
           const used = item.autoRetries ?? 0;
           const wait = AUTO_RETRY_MINUTES[used];
           patchItem(item.id, {
             status: "failed",
             progress: undefined,
-            error: e instanceof Error ? e.message : "Something went wrong.",
+            error: offline ? OFFLINE_MESSAGE : e instanceof Error ? e.message : "Something went wrong.",
             autoRetries: transient && wait !== undefined ? used + 1 : used,
             retryAt: transient && wait !== undefined ? Date.now() + wait * 60_000 : undefined,
           });
