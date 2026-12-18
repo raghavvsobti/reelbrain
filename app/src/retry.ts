@@ -11,7 +11,8 @@ export class ApiError extends Error {
   }
 }
 
-const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
+// 529 is how Anthropic says "overloaded".
+const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504, 529]);
 
 export function isRetryable(e: unknown): boolean {
   if (e instanceof ApiError) return true;
@@ -51,17 +52,29 @@ export function describeFailure(e: unknown): string {
 /** Turns a failed HTTP response into the right error type. */
 export async function failFromResponse(name: string, res: Response, hints: { model?: string } = {}): Promise<never> {
   const body = await res.text().catch(() => "");
+  return failFromBody(name, res.status, Number(res.headers.get("retry-after")), body, hints);
+}
+
+export function failFromBody(
+  name: string,
+  status: number,
+  retryAfterSeconds: number,
+  body: string,
+  hints: { model?: string } = {},
+): never {
   const detail = extractMessage(body);
-  const retryAfter = Number(res.headers.get("retry-after"));
-  if (RETRYABLE.has(res.status)) {
-    throw new ApiError(res.status, `${name} error ${res.status}: ${detail}`, retryAfter > 0 ? retryAfter * 1000 : undefined);
+  // Out of credit looks like a busy server on some APIs (OpenAI sends 429). Retrying never helps.
+  if (status === 402 || /insufficient[_ ]quota|credit balance|billing|exceeded your current quota/i.test(body))
+    throw new SummarizeError(`${name} says your account has no credit left. Check billing, or switch provider.`);
+  if (RETRYABLE.has(status)) {
+    throw new ApiError(status, `${name} error ${status}: ${detail}`, retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : undefined);
   }
-  if (res.status === 401 || (res.status === 400 && /api key/i.test(body)))
+  if (status === 401 || (status === 400 && /api key/i.test(body)))
     throw new SummarizeError(`Your ${name} key is wrong. Check Settings.`);
-  if (res.status === 403) throw new SummarizeError(`${name} refused your key (403). Check Settings.`);
-  if (res.status === 404 && hints.model)
-    throw new SummarizeError(`Model "${hints.model}" not found. Pick another in Settings.`);
-  throw new SummarizeError(`${name} error ${res.status}: ${detail}`);
+  if (status === 403) throw new SummarizeError(`${name} refused your key (403). Check Settings.`);
+  if (status === 404 && hints.model)
+    throw new SummarizeError(`Model "${hints.model}" not found. Open Settings, tap Refresh list and pick another.`);
+  throw new SummarizeError(`${name} error ${status}: ${detail}`);
 }
 
 function extractMessage(body: string): string {

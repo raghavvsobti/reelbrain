@@ -1,10 +1,10 @@
 import { Platform } from "react-native";
 import { discardVideo, readVideo } from "./files";
 import { geminiGenerate, geminiUploadFile } from "./gemini";
-import { MAX_AUDIO_BYTES, groqChat, groqTranscribe } from "./groq";
+import { MAX_AUDIO_BYTES, chatSummary, transcribeAudio } from "./llm";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
 import { detectPlatform, youtubeWatchUrl } from "./links";
-import { PROVIDERS, type ProviderInfo } from "./providers";
+import { PROVIDERS, PROVIDER_IDS, type ProviderInfo } from "./providers";
 import { ApiError, SummarizeError, describeFailure, isRetryable, withRetry } from "./retry";
 import type { Item, Settings, Summary } from "./types";
 import { fetchYoutubeTranscript } from "./youtube";
@@ -31,7 +31,8 @@ export async function summarizeItem(
 ): Promise<Summary> {
   const provider = PROVIDERS[settings.provider];
   const key = settings.keys[settings.provider];
-  if (!key) throw new SummarizeError(`Add your free ${provider.short} key in Settings first.`);
+  if (!key)
+    throw new SummarizeError(`Add your ${provider.free ? "free " : ""}${provider.short} key in Settings first.`);
   const model = settings.models[settings.provider] || provider.defaultModel;
 
   if (item.kind === "file") {
@@ -42,16 +43,16 @@ export async function summarizeItem(
       mime: item.fileMime ?? "video/mp4",
       size: item.fileSize ?? 0,
     };
-    return settings.provider === "groq"
-      ? groqFromFile(video, key, model, onStatus)
-      : geminiFromFile(video, key, model, onStatus);
+    return provider.kind === "gemini"
+      ? geminiFromFile(video, key, model, onStatus)
+      : textFromFile(provider, settings, video, key, model, onStatus);
   }
 
   const url = item.url;
   if (detectPlatform(url) === "other") throw new SummarizeError("Only YouTube and Instagram links work for now.");
-  return settings.provider === "groq"
-    ? viaGroq(url, key, model, onStatus)
-    : viaGemini(url, key, model, onStatus);
+  return provider.kind === "gemini"
+    ? viaGemini(url, key, model, onStatus)
+    : viaText(provider, settings, url, key, model, onStatus);
 }
 
 /**
@@ -130,11 +131,33 @@ async function viaGemini(url: string, key: string, model: string, onStatus: Stat
   throw new SummarizeError(reason || NO_MEDIA);
 }
 
-// ---------- Groq: reads captions and audio ----------
+// ---------- Text providers: read captions and audio ----------
 
-async function viaGroq(url: string, key: string, model: string, onStatus: Status): Promise<Summary> {
-  const p = PROVIDERS.groq;
-  if (Platform.OS === "web") throw new SummarizeError("Groq works in the phone app only. Use Gemini in the browser.");
+type Ear = { p: ProviderInfo; key: string };
+
+/** Finds a speech-to-text service. The chosen provider first, then any saved key that has one. */
+function findEar(chosen: ProviderInfo, settings: Settings): Ear | null {
+  const order = [chosen.id, ...PROVIDER_IDS.filter((id) => id !== chosen.id)];
+  for (const id of order) {
+    const p = PROVIDERS[id];
+    const key = settings.keys[id];
+    if (p.transcribeModel && key) return { p, key };
+  }
+  return null;
+}
+
+const NO_EAR = (p: ProviderInfo) =>
+  `${p.short} cannot hear audio. Add a free Groq key in Settings. Recap uses it only to transcribe. Or switch to Gemini.`;
+
+async function viaText(
+  p: ProviderInfo,
+  settings: Settings,
+  url: string,
+  key: string,
+  model: string,
+  onStatus: Status,
+): Promise<Summary> {
+  if (Platform.OS === "web") throw new SummarizeError(`${p.short} works in the phone app only. Use Gemini in the browser.`);
 
   if (detectPlatform(url) === "youtube") {
     const watch = youtubeWatchUrl(url);
@@ -156,39 +179,42 @@ async function viaGroq(url: string, key: string, model: string, onStatus: Status
     ]
       .filter((line, i) => line || i === 2)
       .join("\n");
-    onStatus("Summarizing with Groq…");
-    return runWithFallback(p, model, (m) => groqChat(key, m, content), onStatus);
+    onStatus(`Summarizing with ${p.short}…`);
+    return runWithFallback(p, model, (m) => chatSummary(p, key, m, content), onStatus);
   }
 
   onStatus("Fetching the Reel…");
   const media = await resolveInstagram(url);
+  const ear = findEar(p, settings);
 
   let words = "";
   let reason = "";
-  if (media.videoUrl) {
+  if (media.videoUrl && ear) {
     try {
-      words = await transcribeReel(key, media.videoUrl, onStatus);
+      words = await transcribeReel(ear, media.videoUrl, onStatus);
     } catch (e) {
       if (e instanceof SkipMedia) reason = e.message;
       else throw e;
     }
+  } else if (media.videoUrl && !ear) {
+    reason = NO_EAR(p);
   }
   words = words.trim();
 
   if (words.length >= 25) {
     const content = [media.caption ? `Post caption: ${media.caption}\n` : "", "Spoken audio transcript:", words].join("\n");
-    onStatus("Summarizing with Groq…");
-    return runWithFallback(p, model, (m) => groqChat(key, m, content), onStatus);
+    onStatus(`Summarizing with ${p.short}…`);
+    return runWithFallback(p, model, (m) => chatSummary(p, key, m, content), onStatus);
   }
   if (media.caption) {
     onStatus("No speech found. Using the caption…");
     const content = `Only the caption of this Instagram post is available:\n${media.caption}`;
-    return runWithFallback(p, model, (m) => groqChat(key, m, content, "caption"), onStatus);
+    return runWithFallback(p, model, (m) => chatSummary(p, key, m, content, "caption"), onStatus);
   }
   throw new SummarizeError(reason || "No speech or caption found in this Reel. Try Gemini. It watches the video.");
 }
 
-async function transcribeReel(key: string, videoUrl: string, onStatus: Status): Promise<string> {
+async function transcribeReel(ear: Ear, videoUrl: string, onStatus: Status): Promise<string> {
   // Loaded here so the web build never touches the native file system.
   const fs = await import("expo-file-system");
   const dest = new fs.File(fs.Paths.cache, `reel-${Date.now()}.mp4`);
@@ -202,14 +228,15 @@ async function transcribeReel(key: string, videoUrl: string, onStatus: Status): 
   }
 
   try {
-    if (file.size > MAX_AUDIO_BYTES) throw new SkipMedia("This Reel is over Groq's 25 MB limit. Use Gemini for it.");
+    if (file.size > MAX_AUDIO_BYTES)
+      throw new SkipMedia(`This Reel is over ${ear.p.short}'s 25 MB limit. Use Gemini for it.`);
     onStatus("Transcribing the audio…");
     return await withRetry(
-      () => groqTranscribe(key, file.uri),
-      (n, of, e) => onStatus(`Groq is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
+      () => transcribeAudio(ear.p, ear.key, file.uri),
+      (n, of, e) => onStatus(`${ear.p.short} is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {
-    if (e instanceof ApiError || e instanceof TypeError) throw busyError(PROVIDERS.groq, e);
+    if (e instanceof ApiError || e instanceof TypeError) throw busyError(ear.p, e);
     throw e;
   } finally {
     try {
@@ -256,28 +283,37 @@ async function geminiFromFile(v: LocalVideo, key: string, model: string, onStatu
   return runWithFallback(p, model, (m) => geminiGenerate(key, m, [part]), onStatus);
 }
 
-async function groqFromFile(v: LocalVideo, key: string, model: string, onStatus: Status): Promise<Summary> {
-  const p = PROVIDERS.groq;
-  if (Platform.OS === "web") throw new SummarizeError("Groq works in the phone app only. Use Gemini in the browser.");
-  if (v.size > MAX_AUDIO_BYTES) throw new SummarizeError("This video is over Groq's 25 MB limit. Use Gemini for it.");
+async function textFromFile(
+  p: ProviderInfo,
+  settings: Settings,
+  v: LocalVideo,
+  key: string,
+  model: string,
+  onStatus: Status,
+): Promise<Summary> {
+  if (Platform.OS === "web") throw new SummarizeError(`${p.short} works in the phone app only. Use Gemini in the browser.`);
+  const ear = findEar(p, settings);
+  if (!ear) throw new SummarizeError(NO_EAR(p));
+  if (v.size > MAX_AUDIO_BYTES)
+    throw new SummarizeError(`This video is over ${ear.p.short}'s 25 MB limit. Use Gemini for it.`);
 
   onStatus("Transcribing the audio…");
   let words: string;
   try {
     words = await withRetry(
-      () => groqTranscribe(key, v.uri, v.name, v.mime),
-      (n, of, e) => onStatus(`Groq is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
+      () => transcribeAudio(ear.p, ear.key, v.uri, v.name, v.mime),
+      (n, of, e) => onStatus(`${ear.p.short} is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {
-    if (e instanceof ApiError || e instanceof TypeError) throw busyError(p, e);
+    if (e instanceof ApiError || e instanceof TypeError) throw busyError(ear.p, e);
     throw e;
   }
   words = words.trim();
   if (words.length < 25) throw new SummarizeError("No speech found in this video. Use Gemini. It watches the video.");
 
-  onStatus("Summarizing with Groq…");
+  onStatus(`Summarizing with ${p.short}…`);
   const content = `Video file: ${v.name}\n\nSpoken audio transcript:\n${words}`;
-  return runWithFallback(p, model, (m) => groqChat(key, m, content), onStatus);
+  return runWithFallback(p, model, (m) => chatSummary(p, key, m, content), onStatus);
 }
 
 export { discardVideo };

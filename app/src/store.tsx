@@ -13,7 +13,8 @@ import { AppState } from "react-native";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { importVideo, type VideoInput } from "./files";
 import { discardVideo, summarizeItem } from "./summarize";
-import { DEFAULT_MODELS, type Folder, type Item, type Settings } from "./types";
+import { DEFAULT_MODELS, emptyKeys } from "./providers";
+import type { Folder, Item, Settings } from "./types";
 
 const KEY = "recap:v1";
 const CONCURRENCY = 3;
@@ -23,7 +24,7 @@ type Data = { items: Item[]; folders: Folder[]; settings: Settings };
 const EMPTY: Data = {
   items: [],
   folders: [],
-  settings: { provider: "gemini", keys: { gemini: "", groq: "" }, models: { ...DEFAULT_MODELS } },
+  settings: { provider: "gemini", keys: emptyKeys(), models: { ...DEFAULT_MODELS } },
 };
 
 /** Reads saved settings, including the older single-key format from v1.0.0 to v1.0.2. */

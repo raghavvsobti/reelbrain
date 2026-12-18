@@ -14,18 +14,25 @@ Share a Reel or a Short. Get the key points. Save them in folders.
 
 | Part | Service | Cost |
 |---|---|---|
-| Summaries | Google Gemini or Groq, free tiers | $0, daily limits |
+| Summaries | Gemini, Groq, OpenRouter or Mistral on free tiers | $0, daily limits |
 | Storage | On your phone | $0 |
 | Android builds | GitHub Actions on a public repo | $0 |
 | iOS builds | GitHub Actions, unsigned | $0 (installing needs AltStore or a $99/yr Apple account) |
 
 Pick a provider in Settings.
 
-| | Gemini | Groq |
-|---|---|---|
-| YouTube | Watches the video from the link | Reads the captions. Fails on videos with none |
-| Instagram | Phone downloads the Reel, Gemini watches it | Phone downloads the Reel, Whisper transcribes it |
-| Key | aistudio.google.com/apikey | console.groq.com/keys |
+| Provider | Cost | Reads | Key |
+|---|---|---|---|
+| Gemini | Free | Watches video | aistudio.google.com/apikey |
+| Groq | Free | Captions and audio (Whisper) | console.groq.com/keys |
+| OpenRouter | Free models, about 50 requests a day | Captions | openrouter.ai/keys |
+| Mistral | Free Experiment plan, phone check, may train on requests | Captions | console.mistral.ai/api-keys |
+| ChatGPT (OpenAI) | Paid, prepaid credit | Captions | platform.openai.com/api-keys |
+| Claude (Anthropic) | Paid, prepaid credit | Captions | console.anthropic.com/settings/keys |
+
+- Only Gemini watches video. The others read YouTube captions and Reel audio.
+- Providers without speech-to-text borrow your Groq key to transcribe audio. Add one free Groq key to get that.
+- Each provider has a model dropdown. Tap Refresh list to load the models your key can use.
 
 If Instagram hides the video, Recap summarizes the caption and says so.
 
@@ -91,7 +98,7 @@ app/
   src/
     summarize.ts       picks the provider, retries, falls back to a lighter model
     gemini.ts          Gemini calls
-    groq.ts            Groq chat and Whisper calls
+    llm.ts             Chat calls for OpenAI-style APIs and Claude, plus speech-to-text
     youtube.ts         YouTube captions
     instagram.ts       Instagram Reel lookup
     files.ts           copies shared or picked videos into app storage

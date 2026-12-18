@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { PROVIDERS, PROVIDER_IDS, listModels } from "../../src/providers";
+import { PROVIDERS, PROVIDER_IDS, listModels, pickModel } from "../../src/providers";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
 import type { ProviderId, Settings as SettingsData } from "../../src/types";
@@ -14,10 +14,9 @@ export default function Settings() {
   const [provider, setProvider] = useState<ProviderId>(settings.provider);
   const [keys, setKeys] = useState<SettingsData["keys"]>(settings.keys);
   const [models, setModels] = useState<SettingsData["models"]>(settings.models);
-  const [lists, setLists] = useState<Record<ProviderId, string[]>>({
-    gemini: PROVIDERS.gemini.builtInModels,
-    groq: PROVIDERS.groq.builtInModels,
-  });
+  const [lists, setLists] = useState<Record<ProviderId, string[]>>(
+    () => Object.fromEntries(PROVIDER_IDS.map((id) => [id, PROVIDERS[id].builtInModels])) as Record<ProviderId, string[]>,
+  );
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -44,6 +43,8 @@ export default function Settings() {
       const names = await listModels(provider, k);
       if (names.length) {
         setLists((l) => ({ ...l, [provider]: names }));
+        // Switch to a model this key can use when the saved one is not in the list.
+        if (!names.includes(model)) setModels((m) => ({ ...m, [provider]: pickModel(info, names) }));
         setNote(`${names.length} models from ${info.short}.`);
       } else {
         setNote(`${info.short} sent no models. Using the built-in list.`);
@@ -58,11 +59,10 @@ export default function Settings() {
   const save = () => {
     updateSettings({
       provider,
-      keys: { gemini: keys.gemini.trim(), groq: keys.groq.trim() },
-      models: {
-        gemini: models.gemini.trim() || PROVIDERS.gemini.defaultModel,
-        groq: models.groq.trim() || PROVIDERS.groq.defaultModel,
-      },
+      keys: Object.fromEntries(PROVIDER_IDS.map((id) => [id, keys[id].trim()])) as SettingsData["keys"],
+      models: Object.fromEntries(
+        PROVIDER_IDS.map((id) => [id, models[id].trim() || PROVIDERS[id].defaultModel]),
+      ) as SettingsData["models"],
     });
     setSaved(true);
     setTimeout(() => setSaved(false), 1800);
@@ -74,7 +74,7 @@ export default function Settings() {
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(3) }}>Provider</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
           {PROVIDER_IDS.map((id) => (
-            <Chip key={id} label={PROVIDERS[id].name} active={provider === id} onPress={() => pickProvider(id)} />
+            <Chip key={id} label={PROVIDERS[id].name + (PROVIDERS[id].free ? "" : " (paid)")} active={provider === id} onPress={() => pickProvider(id)} />
           ))}
         </View>
         <Text style={{ color: t.muted, lineHeight: 21 }}>{info.blurb}</Text>
@@ -85,7 +85,7 @@ export default function Settings() {
           {info.short} API key
         </Text>
         <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(3) }}>
-          Free. No card needed. The key stays on this phone.
+          {info.free ? "Free tier. " : "Paid. Needs prepaid credit. "}The key stays on this phone.
         </Text>
         {info.steps.map((step, i) => (
           <View key={step} style={{ flexDirection: "row", marginBottom: space(2) }}>

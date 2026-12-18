@@ -32,15 +32,10 @@ export type Item = {
 
 export type Folder = { id: string; name: string; createdAt: number };
 
-export type ProviderId = "gemini" | "groq";
+export type ProviderId = "gemini" | "groq" | "openrouter" | "mistral" | "openai" | "anthropic";
 
 export type Settings = {
   provider: ProviderId;
   keys: Record<ProviderId, string>;
   models: Record<ProviderId, string>;
-};
-
-export const DEFAULT_MODELS: Record<ProviderId, string> = {
-  gemini: "gemini-flash-latest",
-  groq: "llama-3.3-70b-versatile",
 };

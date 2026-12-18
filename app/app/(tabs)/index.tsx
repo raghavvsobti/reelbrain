@@ -62,7 +62,7 @@ export default function Inbox() {
               style={[styles.card, { borderColor: t.accent, backgroundColor: t.soft }]}
             >
               <Text style={{ color: t.text, fontWeight: "700", marginBottom: space(1) }}>
-                One step left: add your free {PROVIDERS[settings.provider].short} key
+                One step left: add your {PROVIDERS[settings.provider].free ? "free " : ""}{PROVIDERS[settings.provider].short} key
               </Text>
               <Text style={{ color: t.muted }}>Tap here. It takes one minute.</Text>
             </Pressable>
