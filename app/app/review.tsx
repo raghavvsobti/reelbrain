@@ -77,7 +77,7 @@ export default function Review() {
       <Stack.Screen options={{ title: `${pos + 1} of ${order.length}` }} />
       <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: space(8) }}>
         {item.result ? (
-          <SummaryView summary={item.result} url={item.url} />
+          <SummaryView summary={item.result} url={item.kind === "file" ? "" : item.url} />
         ) : (
           <Text style={{ color: t.muted }}>This one is no longer ready.</Text>
         )}

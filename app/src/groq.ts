@@ -35,10 +35,15 @@ export async function groqChat(
 }
 
 /** Sends a downloaded video or audio file to Groq's Whisper and returns the words spoken. */
-export async function groqTranscribe(apiKey: string, fileUri: string): Promise<string> {
+export async function groqTranscribe(
+  apiKey: string,
+  fileUri: string,
+  name = "reel.mp4",
+  mime = "video/mp4",
+): Promise<string> {
   const form = new FormData();
   // React Native uploads a file from its URI when given this shape.
-  form.append("file", { uri: fileUri, name: "reel.mp4", type: "video/mp4" } as unknown as Blob);
+  form.append("file", { uri: fileUri, name, type: mime } as unknown as Blob);
   form.append("model", WHISPER_MODEL);
   form.append("response_format", "json");
 

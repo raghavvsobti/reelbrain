@@ -1,7 +1,8 @@
 import * as Clipboard from "expo-clipboard";
+import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
 import { PROVIDERS } from "../../src/providers";
@@ -11,7 +12,7 @@ import type { Item } from "../../src/types";
 export default function Inbox() {
   const t = useTheme();
   const router = useRouter();
-  const { items, addLink, retry, retryFailed, remove, settings } = useStore();
+  const { items, addLink, addFile, retry, retryFailed, remove, settings } = useStore();
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -25,6 +26,20 @@ export default function Inbox() {
     const res = addLink(input);
     setMsg(res.reason ?? (res.ok ? "Added." : null));
     if (res.ok) setText("");
+  };
+
+  const pickVideo = async () => {
+    const res = await DocumentPicker.getDocumentAsync({
+      type: "video/*",
+      multiple: true,
+      copyToCacheDirectory: true,
+    });
+    if (res.canceled) return;
+    const results = await Promise.all(
+      res.assets.map((a) => addFile({ uri: a.uri, name: a.name, mime: a.mimeType, size: a.size })),
+    );
+    const added = results.filter((r) => r.ok).length;
+    setMsg(added ? `${added} ${added === 1 ? "video" : "videos"} added.` : (results[0]?.reason ?? "Nothing added."));
   };
 
   const paste = async () => {
@@ -71,6 +86,14 @@ export default function Inbox() {
               <Button label="Paste" kind="ghost" onPress={paste} />
             )}
           </View>
+          {Platform.OS !== "web" && (
+            <Button
+              label="Pick a video from your phone"
+              kind="ghost"
+              onPress={pickVideo}
+              style={{ marginTop: space(2) }}
+            />
+          )}
           {msg && <Text style={{ color: t.muted, marginTop: space(2) }}>{msg}</Text>}
 
           {ready > 0 && (
@@ -98,7 +121,7 @@ export default function Inbox() {
       ListEmptyComponent={
         <Empty
           title="Your inbox is empty"
-          body="In Instagram or YouTube, tap Share on a Reel or Short and pick Recap. It lands here, and you keep scrolling."
+          body="In Instagram or YouTube, tap Share on a Reel or Short and pick Recap. It lands here, and you keep scrolling. If Instagram fails, save the Reel to your phone and share the video file to Recap."
         />
       }
       renderItem={({ item }) => (
@@ -134,11 +157,16 @@ function InboxRow({
         {item.status === "processing" && <ActivityIndicator size="small" color={t.accent} />}
       </View>
       <Text style={{ color: t.text, fontSize: 16, fontWeight: "700" }} numberOfLines={2}>
-        {item.result?.title ?? item.url}
+        {item.result?.title ?? (item.kind === "file" ? (item.fileName ?? "Video file") : item.url)}
       </Text>
       <Text style={{ color, marginTop: space(1.5) }} numberOfLines={3}>
         {statusLabel(item)}
       </Text>
+      {item.status === "failed" && item.platform === "instagram" && (
+        <Text style={{ color: t.muted, marginTop: space(2), fontSize: 13, lineHeight: 19 }}>
+          Tip: save the Reel to your phone, then share the video to Recap or tap Pick a video.
+        </Text>
+      )}
       {item.status === "failed" && (
         <View style={{ flexDirection: "row", gap: space(2), marginTop: space(3) }}>
           <Button label="Retry" kind="ghost" onPress={onRetry} />

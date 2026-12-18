@@ -29,6 +29,16 @@ Pick a provider in Settings.
 
 If Instagram hides the video, Recap summarizes the caption and says so.
 
+### Instagram not working? Use the video file
+
+Save the Reel to your phone, then either:
+- open it in Gallery or Files, tap Share and pick Recap, or
+- open Recap and tap **Pick a video from your phone**.
+
+Recap summarizes the file with either provider. Gemini watches the video, and
+files over 14 MB go through Gemini's upload API (up to 100 MB). Groq transcribes
+the audio and needs files under 25 MB. Recap deletes the video once the notes are ready.
+
 Busy servers (503, 429) are retried three times with growing waits. If the model
 stays busy, Recap switches to a lighter fallback model, then reports a clear error.
 
@@ -84,6 +94,7 @@ app/
     groq.ts            Groq chat and Whisper calls
     youtube.ts         YouTube captions
     instagram.ts       Instagram Reel lookup
+    files.ts           copies shared or picked videos into app storage
     retry.ts           retry with backoff, error types
     providers.ts       provider names, key links, setup steps, model lists
     store.tsx          local storage and the processing queue

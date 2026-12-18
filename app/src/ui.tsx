@@ -102,11 +102,13 @@ export function SummaryView({ summary, url }: { summary: Summary; url: string })
         </Section>
       )}
 
-      <Pressable onPress={() => Linking.openURL(url)} style={{ marginTop: space(5) }}>
-        <Text style={{ color: t.muted, textDecorationLine: "underline" }} numberOfLines={1}>
-          Open original
-        </Text>
-      </Pressable>
+      {url ? (
+        <Pressable onPress={() => Linking.openURL(url)} style={{ marginTop: space(5) }}>
+          <Text style={{ color: t.muted, textDecorationLine: "underline" }} numberOfLines={1}>
+            Open original
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -147,6 +149,7 @@ export function statusLabel(item: Item): string {
 }
 
 export function sourceLabel(item: Item): string {
+  if (item.platform === "file") return "Video file";
   return item.platform === "youtube" ? "YouTube" : item.platform === "instagram" ? "Instagram" : "Link";
 }
 

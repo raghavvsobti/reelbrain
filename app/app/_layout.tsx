@@ -1,7 +1,7 @@
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StoreProvider, useStore } from "../src/store";
@@ -9,18 +9,38 @@ import { useTheme } from "../src/theme";
 
 function ShareCatcher() {
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
-  const { loaded, addLink } = useStore();
+  const { loaded, addLink, addFile } = useStore();
   const router = useRouter();
+  const handling = useRef(false);
 
   useEffect(() => {
-    if (!loaded || !hasShareIntent) return;
-    const res = addLink(shareIntent.webUrl ?? shareIntent.text ?? "");
-    resetShareIntent();
-    router.replace({
-      pathname: "/shared",
-      params: { ok: res.ok ? "1" : "0", reason: res.reason ?? "" },
-    });
-  }, [loaded, hasShareIntent, shareIntent, addLink, resetShareIntent, router]);
+    if (!loaded || !hasShareIntent || handling.current) return;
+    handling.current = true;
+
+    const finish = (res: { ok: boolean; reason?: string }) => {
+      resetShareIntent();
+      handling.current = false;
+      router.replace({
+        pathname: "/shared",
+        params: { ok: res.ok ? "1" : "0", reason: res.reason ?? "" },
+      });
+    };
+
+    const files = shareIntent.files ?? [];
+    if (files.length) {
+      // A video shared from the gallery or a file manager.
+      Promise.all(
+        files.map((f) => addFile({ uri: f.path, name: f.fileName, mime: f.mimeType, size: f.size })),
+      ).then((results) => {
+        const added = results.filter((r) => r.ok).length;
+        if (added) finish({ ok: true, reason: added > 1 ? `${added} videos added.` : undefined });
+        else finish(results[0] ?? { ok: false, reason: "Could not read that video." });
+      });
+      return;
+    }
+    // A link shared from Instagram or YouTube.
+    finish(addLink(shareIntent.webUrl ?? shareIntent.text ?? ""));
+  }, [loaded, hasShareIntent, shareIntent, addLink, addFile, resetShareIntent, router]);
 
   return null;
 }

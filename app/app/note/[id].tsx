@@ -23,8 +23,7 @@ export default function Note() {
         "",
         ...r.keyPoints.map((p, i) => `${i + 1}. ${p}`),
         ...(r.actionItems.length ? ["", "Do this:", ...r.actionItems.map((a) => `- ${a}`)] : []),
-        "",
-        item.url,
+        ...(item.kind === "file" ? [] : ["", item.url]),
       ].join("\n"),
     });
 
@@ -46,7 +45,7 @@ export default function Note() {
   return (
     <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: space(5), paddingBottom: space(12) }}>
       <Stack.Screen options={{ title: "" }} />
-      <SummaryView summary={r} url={item.url} />
+      <SummaryView summary={r} url={item.kind === "file" ? "" : item.url} />
 
       <Text style={[styles.label, { color: t.muted, marginTop: space(8), marginBottom: space(2) }]}>Folder</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>

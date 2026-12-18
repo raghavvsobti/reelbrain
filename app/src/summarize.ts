@@ -1,11 +1,12 @@
 import { Platform } from "react-native";
-import { geminiGenerate } from "./gemini";
+import { discardVideo, readVideo } from "./files";
+import { geminiGenerate, geminiUploadFile } from "./gemini";
 import { MAX_AUDIO_BYTES, groqChat, groqTranscribe } from "./groq";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
 import { detectPlatform, youtubeWatchUrl } from "./links";
 import { PROVIDERS, type ProviderInfo } from "./providers";
 import { ApiError, SummarizeError, describeFailure, isRetryable, withRetry } from "./retry";
-import type { Settings, Summary } from "./types";
+import type { Item, Settings, Summary } from "./types";
 import { fetchYoutubeTranscript } from "./youtube";
 
 export { SummarizeError };
@@ -13,14 +14,18 @@ export { shortcodeToMediaId } from "./instagram";
 
 type Status = (message: string) => void;
 
-const MAX_INLINE_BYTES = 18 * 1024 * 1024;
+// Inline video is sent as base64, which adds a third. Keep the request under Google's 20 MB limit.
+const MAX_INLINE_BYTES = 14 * 1024 * 1024;
 const NO_MEDIA = "Instagram blocked this post. It may be private, or Instagram asked for a login.";
 
 /** A problem with the video file that still lets us fall back to the caption. */
 class SkipMedia extends Error {}
 
-export async function summarizeLink(
-  url: string,
+type LocalVideo = { uri: string; name: string; mime: string; size: number };
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+
+export async function summarizeItem(
+  item: Item,
   settings: Settings,
   onStatus: Status = () => {},
 ): Promise<Summary> {
@@ -28,6 +33,21 @@ export async function summarizeLink(
   const key = settings.keys[settings.provider];
   if (!key) throw new SummarizeError(`Add your free ${provider.short} key in Settings first.`);
   const model = settings.models[settings.provider] || provider.defaultModel;
+
+  if (item.kind === "file") {
+    if (!item.fileUri) throw new SummarizeError("The video file is missing. Share it again.");
+    const video: LocalVideo = {
+      uri: item.fileUri,
+      name: item.fileName ?? "video.mp4",
+      mime: item.fileMime ?? "video/mp4",
+      size: item.fileSize ?? 0,
+    };
+    return settings.provider === "groq"
+      ? groqFromFile(video, key, model, onStatus)
+      : geminiFromFile(video, key, model, onStatus);
+  }
+
+  const url = item.url;
   if (detectPlatform(url) === "other") throw new SummarizeError("Only YouTube and Instagram links work for now.");
   return settings.provider === "groq"
     ? viaGroq(url, key, model, onStatus)
@@ -189,8 +209,7 @@ async function transcribeReel(key: string, videoUrl: string, onStatus: Status): 
       (n, of, e) => onStatus(`Groq is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {
-    if (e instanceof ApiError || e instanceof TypeError)
-      throw new SummarizeError(`Groq is overloaded (${describeFailure(e)}). Tap Retry later, or switch provider in Settings.`);
+    if (e instanceof ApiError || e instanceof TypeError) throw busyError(PROVIDERS.groq, e);
     throw e;
   } finally {
     try {
@@ -200,3 +219,65 @@ async function transcribeReel(key: string, videoUrl: string, onStatus: Status): 
     }
   }
 }
+
+function busyError(p: ProviderInfo, e: unknown): SummarizeError {
+  return new SummarizeError(
+    `${p.short} is overloaded (${describeFailure(e)}). Tap Retry later, or switch provider in Settings.`,
+  );
+}
+
+// ---------- A video file the person shared or picked ----------
+
+async function geminiFromFile(v: LocalVideo, key: string, model: string, onStatus: Status): Promise<Summary> {
+  const p = PROVIDERS.gemini;
+  if (v.size > MAX_VIDEO_BYTES) throw new SummarizeError("This video is over 100 MB. Trim it, then share it again.");
+
+  onStatus("Reading the video…");
+  const bytes = await readVideo(v.uri);
+
+  let part: object;
+  if (bytes.byteLength <= MAX_INLINE_BYTES) {
+    part = { inline_data: { mime_type: v.mime, data: toBase64(bytes) } };
+  } else {
+    onStatus("Uploading the video to Gemini…");
+    try {
+      const up = await withRetry(
+        () => geminiUploadFile(key, bytes, v.mime, v.name),
+        (n, of, e) => onStatus(`Gemini is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
+      );
+      part = { file_data: { mime_type: up.mimeType, file_uri: up.uri } };
+    } catch (e) {
+      if (e instanceof ApiError || e instanceof TypeError) throw busyError(p, e);
+      throw e;
+    }
+  }
+
+  onStatus("Gemini is watching the video…");
+  return runWithFallback(p, model, (m) => geminiGenerate(key, m, [part]), onStatus);
+}
+
+async function groqFromFile(v: LocalVideo, key: string, model: string, onStatus: Status): Promise<Summary> {
+  const p = PROVIDERS.groq;
+  if (Platform.OS === "web") throw new SummarizeError("Groq works in the phone app only. Use Gemini in the browser.");
+  if (v.size > MAX_AUDIO_BYTES) throw new SummarizeError("This video is over Groq's 25 MB limit. Use Gemini for it.");
+
+  onStatus("Transcribing the audio…");
+  let words: string;
+  try {
+    words = await withRetry(
+      () => groqTranscribe(key, v.uri, v.name, v.mime),
+      (n, of, e) => onStatus(`Groq is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
+    );
+  } catch (e) {
+    if (e instanceof ApiError || e instanceof TypeError) throw busyError(p, e);
+    throw e;
+  }
+  words = words.trim();
+  if (words.length < 25) throw new SummarizeError("No speech found in this video. Use Gemini. It watches the video.");
+
+  onStatus("Summarizing with Groq…");
+  const content = `Video file: ${v.name}\n\nSpoken audio transcript:\n${words}`;
+  return runWithFallback(p, model, (m) => groqChat(key, m, content), onStatus);
+}
+
+export { discardVideo };

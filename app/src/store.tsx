@@ -11,7 +11,8 @@ import {
 } from "react";
 import { AppState } from "react-native";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
-import { summarizeLink } from "./summarize";
+import { importVideo, type VideoInput } from "./files";
+import { discardVideo, summarizeItem } from "./summarize";
 import { DEFAULT_MODELS, type Folder, type Item, type Settings } from "./types";
 
 const KEY = "recap:v1";
@@ -38,6 +39,7 @@ function migrateSettings(raw: unknown): Settings {
 type Store = Data & {
   loaded: boolean;
   addLink: (text: string) => { ok: boolean; reason?: string };
+  addFile: (file: VideoInput) => Promise<{ ok: boolean; reason?: string }>;
   retry: (id: string) => void;
   retryFailed: () => void;
   remove: (id: string) => void;
@@ -100,8 +102,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const item of queue.slice(0, Math.max(0, free))) {
       running.current.add(item.id);
       patchItem(item.id, { status: "processing", error: undefined });
-      summarizeLink(item.url, settings, (progress) => patchItem(item.id, { progress }))
-        .then((result) => patchItem(item.id, { status: "ready", result, progress: undefined }))
+      summarizeItem(item, settings, (progress) => patchItem(item.id, { progress }))
+        .then((result) => {
+          patchItem(item.id, { status: "ready", result, progress: undefined, fileUri: undefined });
+          // The notes are saved. The video is no longer needed.
+          discardVideo(item.fileUri);
+        })
         .catch((e: unknown) =>
           patchItem(item.id, {
             status: "failed",
@@ -141,18 +147,45 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   }, []);
 
+  const addFile = useCallback(async (file: VideoInput) => {
+    if (file.mime && !file.mime.startsWith("video/")) return { ok: false, reason: "Only video files work." };
+    try {
+      const v = await importVideo(file);
+      const item: Item = {
+        id: uid(),
+        url: v.uri,
+        platform: "file",
+        kind: "file",
+        fileUri: v.uri,
+        fileName: v.name,
+        fileMime: v.mime,
+        fileSize: v.size,
+        status: "pending",
+        createdAt: Date.now(),
+      };
+      setData((d) => ({ ...d, items: [item, ...d.items] }));
+      return { ok: true };
+    } catch {
+      return { ok: false, reason: "Could not read that video." };
+    }
+  }, []);
+
   const store = useMemo<Store>(
     () => ({
       ...data,
       loaded,
       addLink,
+      addFile,
       retry: (id) => patchItem(id, { status: "pending", error: undefined, progress: undefined }),
       retryFailed: () =>
         setData((d) => ({
           ...d,
           items: d.items.map((i) => (i.status === "failed" ? { ...i, status: "pending", error: undefined } : i)),
         })),
-      remove: (id) => setData((d) => ({ ...d, items: d.items.filter((i) => i.id !== id) })),
+      remove: (id) => {
+        discardVideo(dataRef.current.items.find((i) => i.id === id)?.fileUri);
+        setData((d) => ({ ...d, items: d.items.filter((i) => i.id !== id) }));
+      },
       saveTo: (id, folderId) => patchItem(id, { status: "saved", folderId, savedAt: Date.now() }),
       createFolder: (name) => {
         const clean = name.trim();
@@ -180,7 +213,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })),
       updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
     }),
-    [data, loaded, addLink, patchItem],
+    [data, loaded, addLink, addFile, patchItem],
   );
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

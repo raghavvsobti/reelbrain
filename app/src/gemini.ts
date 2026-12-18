@@ -48,3 +48,55 @@ export async function geminiGenerate(
   }
   return parseSummary(text, source);
 }
+
+export type UploadedFile = { uri: string; mimeType: string };
+
+const UPLOAD = "https://generativelanguage.googleapis.com/upload/v1beta/files";
+const FILES = "https://generativelanguage.googleapis.com/v1beta";
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Uploads a video that is too big to send inline, through Gemini's Files API,
+ * then waits until Google has finished processing it.
+ */
+export async function geminiUploadFile(
+  apiKey: string,
+  bytes: Uint8Array,
+  mime: string,
+  name: string,
+): Promise<UploadedFile> {
+  const start = await fetch(UPLOAD, {
+    method: "POST",
+    headers: {
+      "x-goog-api-key": apiKey,
+      "X-Goog-Upload-Protocol": "resumable",
+      "X-Goog-Upload-Command": "start",
+      "X-Goog-Upload-Header-Content-Length": String(bytes.byteLength),
+      "X-Goog-Upload-Header-Content-Type": mime,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ file: { display_name: name } }),
+  });
+  if (!start.ok) return failFromResponse("Gemini", start);
+  const uploadUrl = start.headers.get("x-goog-upload-url");
+  if (!uploadUrl) throw new ApiError(502, "Gemini gave no upload address.");
+
+  const sent = await fetch(uploadUrl, {
+    method: "POST",
+    headers: { "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize" },
+    body: bytes as unknown as ArrayBuffer,
+  });
+  if (!sent.ok) return failFromResponse("Gemini", sent);
+
+  let file = (await sent.json())?.file;
+  for (let i = 0; i < 30 && file?.state === "PROCESSING"; i++) {
+    await sleep(2000);
+    const r = await fetch(`${FILES}/${file.name}`, { headers: { "x-goog-api-key": apiKey } });
+    if (!r.ok) return failFromResponse("Gemini", r);
+    file = await r.json();
+  }
+  if (!file?.uri) throw new ApiError(502, "Gemini did not return the uploaded file.");
+  if (file.state === "FAILED") throw new SummarizeError("Gemini could not read this video file.");
+  if (file.state === "PROCESSING") throw new ApiError(504, "Gemini is still processing the video.");
+  return { uri: file.uri, mimeType: file.mimeType ?? mime };
+}
