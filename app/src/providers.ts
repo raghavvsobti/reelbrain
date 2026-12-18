@@ -72,7 +72,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     steps: [
       "Open Groq Console and sign up. Google sign-in works.",
       "Open API Keys and tap Create API Key.",
-      "Name it Recap, copy the key and paste it below.",
+      "Name it Reelbrain, copy the key and paste it below.",
     ],
     defaultModel: "llama-3.3-70b-versatile",
     fallbackModels: ["llama-3.1-8b-instant"],
@@ -91,7 +91,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     baseUrl: "https://openrouter.ai/api/v1",
     free: true,
     blurb:
-      "One key, many models. The list shows the free ones, which allow about 50 requests a day. Reads captions and audio, not video frames. For Reel audio, Recap borrows a Groq key if you add one.",
+      "One key, many models. The list shows the free ones, which allow about 50 requests a day. Reads captions and audio, not video frames. For Reel audio, Reelbrain borrows a Groq key if you add one.",
     openLabel: "Open OpenRouter",
     keyUrl: "https://openrouter.ai/keys",
     keyPlaceholder: "sk-or-…",
@@ -116,7 +116,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     baseUrl: "https://api.mistral.ai/v1",
     free: true,
     blurb:
-      "Free Experiment plan. It needs a verified phone number, no card. Mistral may use free-plan requests to train its models. Reads captions, not video. For Reel audio, Recap borrows a Groq key if you add one.",
+      "Free Experiment plan. It needs a verified phone number, no card. Mistral may use free-plan requests to train its models. Reads captions, not video. For Reel audio, Reelbrain borrows a Groq key if you add one.",
     openLabel: "Open Mistral Console",
     keyUrl: "https://console.mistral.ai/api-keys",
     keyPlaceholder: "Paste key",
@@ -141,7 +141,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     baseUrl: "https://api.openai.com/v1",
     free: false,
     blurb:
-      "Paid. OpenAI has no free API tier, so add prepaid credit first. A summary is short, so it costs little. Reads captions, not video. For Reel audio, Recap borrows a Groq key if you add one.",
+      "Paid. OpenAI has no free API tier, so add prepaid credit first. A summary is short, so it costs little. Reads captions, not video. For Reel audio, Reelbrain borrows a Groq key if you add one.",
     openLabel: "Open OpenAI Platform",
     keyUrl: "https://platform.openai.com/api-keys",
     keyPlaceholder: "sk-…",
@@ -168,7 +168,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     baseUrl: "https://api.anthropic.com/v1",
     free: false,
     blurb:
-      "Paid. Anthropic has no free API tier, so add prepaid credit first. A summary is short, so it costs little. Reads captions, not video. For Reel audio, Recap borrows a Groq key if you add one.",
+      "Paid. Anthropic has no free API tier, so add prepaid credit first. A summary is short, so it costs little. Reads captions, not video. For Reel audio, Reelbrain borrows a Groq key if you add one.",
     openLabel: "Open Anthropic Console",
     keyUrl: "https://console.anthropic.com/settings/keys",
     keyPlaceholder: "sk-ant-…",

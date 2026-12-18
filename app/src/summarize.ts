@@ -147,7 +147,7 @@ function findEar(chosen: ProviderInfo, settings: Settings): Ear | null {
 }
 
 const NO_EAR = (p: ProviderInfo) =>
-  `${p.short} cannot hear audio. Add a free Groq key in Settings. Recap uses it only to transcribe. Or switch to Gemini.`;
+  `${p.short} cannot hear audio. Add a free Groq key in Settings. Reelbrain uses it only to transcribe. Or switch to Gemini.`;
 
 async function viaText(
   p: ProviderInfo,

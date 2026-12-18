@@ -1,12 +1,12 @@
-# Recap
+# Reelbrain
 
 Share a Reel or a Short. Get the key points. Save them in folders.
 
 ## How it works
 
-1. In Instagram or YouTube, tap **Share** and pick **Recap**.
-2. Recap adds the link to your queue and closes. You keep scrolling.
-3. Open Recap later. Your **Inbox** shows every link, with summaries filling in.
+1. In Instagram or YouTube, tap **Share** and pick **Reelbrain**.
+2. Reelbrain adds the link to your queue and closes. You keep scrolling.
+3. Open Reelbrain later. Your **Inbox** shows every link, with summaries filling in.
 4. Tap **Review**. Read each summary, pick a folder, tap **Save & next**.
 5. Find everything again in **Library**, with search.
 
@@ -34,20 +34,24 @@ Pick a provider in Settings.
 - Providers without speech-to-text borrow your Groq key to transcribe audio. Add one free Groq key to get that.
 - Each provider has a model dropdown. Tap Refresh list to load the models your key can use.
 
-If Instagram hides the video, Recap summarizes the caption and says so.
+If Instagram hides the video, Reelbrain summarizes the caption and says so.
 
 ### Instagram not working? Use the video file
 
 Save the Reel to your phone, then either:
-- open it in Gallery or Files, tap Share and pick Recap, or
-- open Recap and tap **Pick a video from your phone**.
+- open it in Gallery or Files, tap Share and pick Reelbrain, or
+- open Reelbrain and tap **Pick a video from your phone**.
 
-Recap summarizes the file with either provider. Gemini watches the video, and
+Reelbrain summarizes the file with either provider. Gemini watches the video, and
 files over 14 MB go through Gemini's upload API (up to 100 MB). Groq transcribes
-the audio and needs files under 25 MB. Recap deletes the video once the notes are ready.
+the audio and needs files under 25 MB. Reelbrain deletes the video once the notes are ready.
 
 Busy servers (503, 429) are retried three times with growing waits. If the model
-stays busy, Recap switches to a lighter fallback model, then reports a clear error.
+stays busy, Reelbrain switches to a lighter fallback model, then reports a clear error.
+
+## Download the APK
+
+Every push to `main` builds the APK and updates the **Latest build** release. Open the repo on your phone, tap Releases, download the APK and install it. Push a tag like `v1.0.6` for a versioned release.
 
 ## First run
 
@@ -67,7 +71,7 @@ to a GitHub Release.
 Every APK must use the same key, or Android refuses to update and you lose your notes.
 
 1. Repo **Settings → Secrets and variables → Actions → New repository secret**.
-2. Name: `ANDROID_KEYSTORE_BASE64`. Value: the text from `recap.keystore.base64.txt`.
+2. Name: `ANDROID_KEYSTORE_BASE64`. Value: the text from `recap-signing-key.txt`.
 
 ### iOS
 

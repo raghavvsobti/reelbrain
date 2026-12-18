@@ -114,7 +114,7 @@ export default function Settings() {
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Model</Text>
         <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(3) }}>
-          Recap retries a busy model, then switches to {info.fallbackModels.join(" or ")}. Pick another here if one
+          Reelbrain retries a busy model, then switches to {info.fallbackModels.join(" or ")}. Pick another here if one
           keeps failing.
         </Text>
         <Pressable

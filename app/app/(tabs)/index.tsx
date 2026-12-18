@@ -121,7 +121,7 @@ export default function Inbox() {
       ListEmptyComponent={
         <Empty
           title="Your inbox is empty"
-          body="In Instagram or YouTube, tap Share on a Reel or Short and pick Recap. It lands here, and you keep scrolling. If Instagram fails, save the Reel to your phone and share the video file to Recap."
+          body="In Instagram or YouTube, tap Share on a Reel or Short and pick Reelbrain. It lands here, and you keep scrolling. If Instagram fails, save the Reel to your phone and share the video file to Reelbrain."
         />
       }
       renderItem={({ item }) => (
@@ -164,7 +164,7 @@ function InboxRow({
       </Text>
       {item.status === "failed" && item.platform === "instagram" && (
         <Text style={{ color: t.muted, marginTop: space(2), fontSize: 13, lineHeight: 19 }}>
-          Tip: save the Reel to your phone, then share the video to Recap or tap Pick a video.
+          Tip: save the Reel to your phone, then share the video to Reelbrain or tap Pick a video.
         </Text>
       )}
       {item.status === "failed" && (
