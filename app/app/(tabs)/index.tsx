@@ -3,10 +3,10 @@ import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, Text, TextInput, View } from "react-native";
-import { useStore } from "../../src/store";
+import { AUTO_RETRY_MINUTES, useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
 import { PROVIDERS } from "../../src/providers";
-import { Button, Empty, sourceLabel, statusLabel, styles } from "../../src/ui";
+import { Button, Empty, sourceLabel, statusLabel, styles, autoRetryLabel } from "../../src/ui";
 import type { Item } from "../../src/types";
 
 export default function Inbox() {
@@ -162,6 +162,11 @@ function InboxRow({
       <Text style={{ color, marginTop: space(1.5) }} numberOfLines={3}>
         {statusLabel(item)}
       </Text>
+      {autoRetryLabel(item, AUTO_RETRY_MINUTES.length) && (
+        <Text style={{ color: t.accent, marginTop: space(1.5), fontWeight: "600" }}>
+          {autoRetryLabel(item, AUTO_RETRY_MINUTES.length)}
+        </Text>
+      )}
       {item.status === "failed" && item.platform === "instagram" && (
         <Text style={{ color: t.muted, marginTop: space(2), fontSize: 13, lineHeight: 19 }}>
           Tip: save the Reel to your phone, then share the video to Reelbrain or tap Pick a video.

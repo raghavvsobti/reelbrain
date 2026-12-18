@@ -133,6 +133,13 @@ function Row({ marker, text }: { marker: string; text: string }) {
   );
 }
 
+/** "Auto retry at 4:32 PM (1 of 4)" while an automatic retry is waiting, else null. */
+export function autoRetryLabel(item: Item, total: number): string | null {
+  if (item.status !== "failed" || !item.retryAt) return null;
+  const at = new Date(item.retryAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return `Auto retry at ${at} (${item.autoRetries ?? 1} of ${total})`;
+}
+
 export function statusLabel(item: Item): string {
   switch (item.status) {
     case "pending":
@@ -142,9 +149,7 @@ export function statusLabel(item: Item): string {
     case "ready":
       return "Ready to review";
     case "failed":
-      return item.retryAt && item.retryAt > Date.now()
-        ? `${item.error ?? "Failed"} Retrying automatically at ${new Date(item.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`
-        : (item.error ?? "Failed");
+      return item.error ?? "Failed";
     case "saved":
       return "Saved";
   }
