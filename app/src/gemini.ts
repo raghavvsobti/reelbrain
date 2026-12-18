@@ -49,6 +49,31 @@ export async function geminiGenerate(
   return parseSummary(text, source);
 }
 
+const WATCH_PROMPT =
+  "Write down everything spoken in this video, word for word, in its original language. " +
+  "Then add a section 'On screen:' with any important on-screen text and two or three sentences on what the video shows. " +
+  "Plain text only.";
+
+/** Has Gemini watch a video and write down what it hears and sees. Feeds providers with no hearing. */
+export async function geminiWatch(apiKey: string, model: string, part: object): Promise<string> {
+  const res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [part, { text: WATCH_PROMPT }] }],
+      generationConfig: { temperature: 0 },
+    }),
+  });
+  if (!res.ok) return failFromResponse("Gemini", res, { model });
+  const data = await readJson(res, "Gemini");
+  const text: string = (data?.candidates?.[0]?.content?.parts ?? [])
+    .map((p: { text?: string }) => p.text ?? "")
+    .join("")
+    .trim();
+  if (!text) throw new ApiError(502, "Gemini returned nothing.");
+  return text;
+}
+
 export type UploadedFile = { uri: string; mimeType: string };
 
 const UPLOAD = "https://generativelanguage.googleapis.com/upload/v1beta/files";

@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import { discardVideo, readVideo, readVideoBase64, videoSize } from "./files";
-import { geminiGenerate, geminiUploadFile } from "./gemini";
+import { geminiGenerate, geminiUploadFile, geminiWatch } from "./gemini";
 import { MAX_AUDIO_BYTES, chatSummary, transcribeAudio } from "./llm";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
 import { detectPlatform, youtubeWatchUrl } from "./links";
@@ -134,21 +134,47 @@ async function viaGemini(url: string, key: string, model: string, onStatus: Stat
 
 // ---------- Text providers: read captions and audio ----------
 
-type Ear = { p: ProviderInfo; key: string };
+/** A service that turns a video into text. model is set when Gemini does the job. */
+type Ear = { p: ProviderInfo; key: string; model?: string; maxBytes: number };
 
-/** Finds a speech-to-text service. The chosen provider first, then any saved key that has one. */
+/** Finds a service that hears video. Speech-to-text first, then Gemini, which also sees the picture. */
 function findEar(chosen: ProviderInfo, settings: Settings): Ear | null {
   const order = [chosen.id, ...PROVIDER_IDS.filter((id) => id !== chosen.id)];
   for (const id of order) {
     const p = PROVIDERS[id];
     const key = settings.keys[id];
-    if (p.transcribeModel && key) return { p, key };
+    if (p.transcribeModel && key) return { p, key, maxBytes: MAX_AUDIO_BYTES };
   }
+  const gKey = settings.keys.gemini;
+  if (gKey)
+    return {
+      p: PROVIDERS.gemini,
+      key: gKey,
+      model: settings.models.gemini || PROVIDERS.gemini.defaultModel,
+      maxBytes: MAX_VIDEO_BYTES,
+    };
   return null;
 }
 
 const NO_EAR = (p: ProviderInfo) =>
-  `${p.short} cannot hear audio. Add a free Groq key in Settings. Reelbrain uses it only to transcribe. Or switch to Gemini.`;
+  `${p.short} reads text only. It cannot hear video. Add a free Gemini key in Settings. Reelbrain uses it to listen, then ${p.short} writes the notes.`;
+
+/** Turns a stored video into text with the given ear. */
+async function listen(ear: Ear, uri: string, name: string, mime: string, onStatus: Status): Promise<string> {
+  if (!ear.model) return transcribeAudio(ear.p, ear.key, uri, name, mime);
+
+  const size = await videoSize(uri);
+  let part: object;
+  if (size <= MAX_INLINE_BYTES) {
+    part = { inline_data: { mime_type: mime, data: await readVideoBase64(uri) } };
+  } else {
+    onStatus("Uploading the video to Gemini…");
+    const up = await geminiUploadFile(ear.key, await readVideo(uri), mime, name);
+    part = { file_data: { mime_type: up.mimeType, file_uri: up.uri } };
+  }
+  onStatus("Gemini is listening…");
+  return geminiWatch(ear.key, ear.model, part);
+}
 
 async function viaText(
   p: ProviderInfo,
@@ -239,11 +265,11 @@ async function transcribeReel(ear: Ear, videoUrl: string, onStatus: Status): Pro
   }
 
   try {
-    if (file.size > MAX_AUDIO_BYTES)
-      throw new SkipMedia(`This Reel is over ${ear.p.short}'s 25 MB limit. Use Gemini for it.`);
+    if (file.size > ear.maxBytes)
+      throw new SkipMedia(`This Reel is over the ${Math.round(ear.maxBytes / 1048576)} MB limit of ${ear.p.short}.`);
     onStatus("Transcribing the audio…");
     return await withRetry(
-      () => transcribeAudio(ear.p, ear.key, file.uri),
+      () => listen(ear, file.uri, "reel.mp4", "video/mp4", onStatus),
       (n, of, e) => onStatus(`${ear.p.short} is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {
@@ -311,14 +337,14 @@ async function textFromFile(
   if (Platform.OS === "web") throw new SummarizeError(`${p.short} works in the phone app only. Use Gemini in the browser.`);
   const ear = findEar(p, settings);
   if (!ear) throw new SummarizeError(NO_EAR(p));
-  if (v.size > MAX_AUDIO_BYTES)
-    throw new SummarizeError(`This video is over ${ear.p.short}'s 25 MB limit. Use Gemini for it.`);
+  if (v.size > ear.maxBytes)
+    throw new SummarizeError(`This video is over the ${Math.round(ear.maxBytes / 1048576)} MB limit of ${ear.p.short}.`);
 
   onStatus("Transcribing the audio…");
   let words: string;
   try {
     words = await withRetry(
-      () => transcribeAudio(ear.p, ear.key, v.uri, v.name, v.mime),
+      () => listen(ear, v.uri, v.name, v.mime, onStatus),
       (n, of, e) => onStatus(`${ear.p.short} is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {

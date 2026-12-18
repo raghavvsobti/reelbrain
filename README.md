@@ -31,7 +31,7 @@ Pick a provider in Settings.
 | Claude (Anthropic) | Paid, prepaid credit | Captions | console.anthropic.com/settings/keys |
 
 - Only Gemini watches video. The others read YouTube captions and Reel audio.
-- Providers without speech-to-text borrow your Groq key to transcribe audio. Add one free Groq key to get that.
+- Claude, ChatGPT, OpenRouter and Mistral read text only. For Reels and video files they borrow your Gemini key (or Groq key) to listen first. One free Gemini key covers this.
 - Each provider has a model dropdown. Tap Refresh list to load the models your key can use.
 
 ## Instagram login
