@@ -166,10 +166,20 @@ async function viaText(
     if (!id) throw new SummarizeError("This YouTube link has no video ID.");
 
     onStatus("Getting the captions…");
-    const t = await withRetry(
-      () => fetchYoutubeTranscript(id),
-      (n, of) => onStatus(`YouTube is busy. Retry ${n} of ${of}…`),
-    );
+    let t: Awaited<ReturnType<typeof fetchYoutubeTranscript>>;
+    try {
+      t = await withRetry(
+        () => fetchYoutubeTranscript(id),
+        (n, of) => onStatus(`YouTube is busy. Retry ${n} of ${of}…`),
+      );
+    } catch (e) {
+      // Captions failed. Gemini watches YouTube links itself, so use it when a key is saved.
+      const gKey = settings.keys.gemini;
+      const why = e instanceof Error ? e.message : "Captions failed.";
+      if (!gKey) throw new SummarizeError(`${why} Add a free Gemini key in Settings. Reelbrain uses it for YouTube when captions fail.`);
+      onStatus("No captions. Gemini is watching the video…");
+      return viaGemini(url, gKey, settings.models.gemini || PROVIDERS.gemini.defaultModel, onStatus);
+    }
     const content = [
       t.title ? `Video title: ${t.title}` : "",
       t.author ? `Channel: ${t.author}` : "",

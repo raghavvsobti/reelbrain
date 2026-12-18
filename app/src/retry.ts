@@ -85,6 +85,16 @@ export function failFromBody(
   throw new SummarizeError(`${name} error ${status}: ${detail}`);
 }
 
+/** Parses a JSON reply. A web page in place of JSON becomes a retryable error, not a crash. */
+export async function readJson<T = any>(res: Response, name: string): Promise<T> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(502, `${name} sent a web page instead of data.`);
+  }
+}
+
 function extractMessage(body: string): string {
   try {
     const j = JSON.parse(body);

@@ -1,6 +1,6 @@
 import { PROMPT, parseSummary } from "./prompt";
 import type { ProviderInfo } from "./providers";
-import { ApiError, SummarizeError, failFromBody, failFromResponse } from "./retry";
+import { ApiError, SummarizeError, failFromBody, failFromResponse, readJson } from "./retry";
 import type { Summary } from "./types";
 
 /** Whisper-style endpoints reject audio files above 25 MB. */
@@ -54,7 +54,7 @@ async function openaiChat(
   }
   if (!res.ok) return failFromResponse(p.short, res, { model });
 
-  const data = await res.json();
+  const data = await readJson(res, p.short);
   const text: string | undefined = data?.choices?.[0]?.message?.content;
   if (!text) throw new ApiError(502, `${p.short} returned nothing.`);
   return parseSummary(text, source);
@@ -74,7 +74,7 @@ async function anthropicChat(
   });
   if (!res.ok) return failFromResponse(p.short, res, { model });
 
-  const data = await res.json();
+  const data = await readJson(res, p.short);
   const text = (data?.content ?? [])
     .filter((b: { type: string }) => b.type === "text")
     .map((b: { text: string }) => b.text)
@@ -104,7 +104,7 @@ export async function transcribeAudio(
     body: form,
   });
   if (!res.ok) return failFromResponse(p.short, res);
-  const data = await res.json();
+  const data = await readJson(res, p.short);
   if (data?.text === undefined) throw new SummarizeError(`${p.short} returned no transcript.`);
   return String(data.text).trim();
 }

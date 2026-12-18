@@ -1,5 +1,5 @@
 import { PROMPT, parseSummary } from "./prompt";
-import { ApiError, SummarizeError, failFromResponse } from "./retry";
+import { ApiError, SummarizeError, failFromResponse, readJson } from "./retry";
 import type { Summary } from "./types";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -36,7 +36,7 @@ export async function geminiGenerate(
   });
   if (!res.ok) return failFromResponse("Gemini", res, { model });
 
-  const data = await res.json();
+  const data = await readJson(res, "Gemini");
   const text: string | undefined = data?.candidates?.[0]?.content?.parts
     ?.map((p: { text?: string }) => p.text ?? "")
     .join("");
@@ -88,12 +88,12 @@ export async function geminiUploadFile(
   });
   if (!sent.ok) return failFromResponse("Gemini", sent);
 
-  let file = (await sent.json())?.file;
+  let file = (await readJson(sent, "Gemini"))?.file;
   for (let i = 0; i < 30 && file?.state === "PROCESSING"; i++) {
     await sleep(2000);
     const r = await fetch(`${FILES}/${file.name}`, { headers: { "x-goog-api-key": apiKey } });
     if (!r.ok) return failFromResponse("Gemini", r);
-    file = await r.json();
+    file = await readJson(r, "Gemini");
   }
   if (!file?.uri) throw new ApiError(502, "Gemini did not return the uploaded file.");
   if (file.state === "FAILED") throw new SummarizeError("Gemini could not read this video file.");

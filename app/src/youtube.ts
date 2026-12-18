@@ -14,7 +14,7 @@ export type Transcript = { title?: string; author?: string; text: string; trunca
 
 export async function fetchYoutubeTranscript(videoId: string): Promise<Transcript> {
   if (Platform.OS === "web")
-    throw new SummarizeError("Groq reads YouTube captions in the phone app only. Browsers block it.");
+    throw new SummarizeError("YouTube captions work in the phone app only. Browsers block it.");
 
   const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
     method: "POST",
@@ -35,8 +35,14 @@ export async function fetchYoutubeTranscript(videoId: string): Promise<Transcrip
   });
   if (!res.ok) return failFromResponse("YouTube", res);
 
-  const data = await res.json();
+  let data: any;
+  try {
+    data = JSON.parse(await res.text());
+  } catch {
+    throw new SummarizeError(BLOCKED);
+  }
   const status: string | undefined = data?.playabilityStatus?.status;
+  if (status === "LOGIN_REQUIRED") throw new SummarizeError(BLOCKED);
   if (status && status !== "OK")
     throw new SummarizeError(`YouTube says: ${data.playabilityStatus.reason ?? status}.`);
 
@@ -45,20 +51,15 @@ export async function fetchYoutubeTranscript(videoId: string): Promise<Transcrip
     throw new SummarizeError("This video has no captions. Switch to Gemini in Settings. It watches the video itself.");
 
   const track = [...tracks].sort((a, b) => score(b) - score(a))[0];
-  const url = track.baseUrl + (track.baseUrl.includes("?") ? "&" : "?") + "fmt=json3";
+  // Drop any format the link already asks for, then ask for JSON.
+  const base = track.baseUrl.replace(/([?&])fmt=[^&]*&?/, "$1").replace(/[?&]$/, "");
+  const url = base + (base.includes("?") ? "&" : "?") + "fmt=json3";
   const capRes = await fetch(url, { headers: { "User-Agent": UA } });
   if (!capRes.ok) return failFromResponse("YouTube captions", capRes);
 
   const body = await capRes.text();
   if (!body) throw new SummarizeError("YouTube returned empty captions. Tap Retry, or use Gemini.");
-  const json = JSON.parse(body);
-  const lines: string[] = [];
-  for (const ev of json?.events ?? []) {
-    if (!ev.segs) continue;
-    const line = ev.segs.map((s: { utf8?: string }) => s.utf8 ?? "").join("").replace(/\s+/g, " ").trim();
-    if (line) lines.push(line);
-  }
-  const full = lines.join(" ").trim();
+  const full = body.trimStart().startsWith("<") ? linesFromXml(body) : linesFromJson(body);
   if (!full) throw new SummarizeError("The captions were empty. Use Gemini for this video.");
 
   return {
@@ -67,6 +68,46 @@ export async function fetchYoutubeTranscript(videoId: string): Promise<Transcrip
     text: full.slice(0, MAX_TRANSCRIPT_CHARS),
     truncated: full.length > MAX_TRANSCRIPT_CHARS,
   };
+}
+
+const BLOCKED = "YouTube blocked the caption request.";
+
+function linesFromJson(body: string): string {
+  let json: any;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    throw new SummarizeError(BLOCKED);
+  }
+  const lines: string[] = [];
+  for (const ev of json?.events ?? []) {
+    if (!ev.segs) continue;
+    const line = ev.segs.map((s: { utf8?: string }) => s.utf8 ?? "").join("").replace(/\s+/g, " ").trim();
+    if (line) lines.push(line);
+  }
+  return lines.join(" ").trim();
+}
+
+/** Older caption formats come back as XML: <text>…</text> or <p><s>…</s></p>. */
+function linesFromXml(body: string): string {
+  if (/<html/i.test(body)) throw new SummarizeError(BLOCKED);
+  const blocks = body.match(/<(text|p)\b[^>]*>[\s\S]*?<\/\1>/g) ?? [];
+  return blocks
+    .map((b) => decode(b.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+}
+
+function decode(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 /** English first, written captions before auto-generated ones. */

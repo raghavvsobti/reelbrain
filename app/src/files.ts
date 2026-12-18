@@ -25,7 +25,8 @@ export async function importVideo(input: VideoInput): Promise<StoredVideo> {
   const from = input.uri.startsWith("/") ? `file://${input.uri}` : input.uri;
   const ext = (input.name?.split(".").pop() ?? "mp4").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "mp4";
   const dest = new fs.File(dir, `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`);
-  new fs.File(from).copy(dest);
+  // copy() is async in this SDK. Without await, the check below sees an empty file.
+  await new fs.File(from).copy(dest);
   if (!dest.exists || !(dest.size ?? 0)) {
     throw new Error("The copy of the video is empty.");
   }
@@ -53,7 +54,7 @@ export async function readVideoBase64(uri: string): Promise<string> {
 
 export async function readVideo(uri: string): Promise<Uint8Array> {
   const fs = await import("expo-file-system");
-  const raw: unknown = new fs.File(uri).bytes();
+  const raw: unknown = await new fs.File(uri).bytes();
   return raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer);
 }
 
