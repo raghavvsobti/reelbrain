@@ -223,7 +223,7 @@ export async function listModels(provider: ProviderId, apiKey: string): Promise<
 
   const headers: Record<string, string> =
     p.kind === "anthropic"
-      ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
+      ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }
       : { Authorization: `Bearer ${apiKey}` };
   const res = await fetch(`${p.baseUrl}/models${p.kind === "anthropic" ? "?limit=100" : ""}`, { headers });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

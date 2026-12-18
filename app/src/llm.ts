@@ -69,7 +69,13 @@ async function anthropicChat(
 ): Promise<Summary> {
   const res = await fetch(`${p.baseUrl}/messages`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      // Lets the web build call Claude from the browser. The phone app ignores CORS.
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
     body: JSON.stringify({ model, max_tokens: 2000, system: PROMPT, messages: [{ role: "user", content }] }),
   });
   if (!res.ok) return failFromResponse(p.short, res, { model });
