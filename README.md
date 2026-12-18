@@ -14,19 +14,28 @@ Share a Reel or a Short. Get the key points. Save them in folders.
 
 | Part | Service | Cost |
 |---|---|---|
-| Summaries | Google Gemini API, free tier | $0, daily limits |
+| Summaries | Google Gemini or Groq, free tiers | $0, daily limits |
 | Storage | On your phone | $0 |
 | Android builds | GitHub Actions on a public repo | $0 |
 | iOS builds | GitHub Actions, unsigned | $0 (installing needs AltStore or a $99/yr Apple account) |
 
-Gemini watches YouTube videos straight from the link. For Instagram, your phone
-downloads the public Reel and sends the video to Gemini. If Instagram hides the
-video, Recap summarizes the caption and says so.
+Pick a provider in Settings.
+
+| | Gemini | Groq |
+|---|---|---|
+| YouTube | Watches the video from the link | Reads the captions. Fails on videos with none |
+| Instagram | Phone downloads the Reel, Gemini watches it | Phone downloads the Reel, Whisper transcribes it |
+| Key | aistudio.google.com/apikey | console.groq.com/keys |
+
+If Instagram hides the video, Recap summarizes the caption and says so.
+
+Busy servers (503, 429) are retried three times with growing waits. If the model
+stays busy, Recap switches to a lighter fallback model, then reports a clear error.
 
 ## First run
 
 1. Install the APK.
-2. Open **Settings**, tap **Open Google AI Studio**, create a free key, paste it, tap **Save**.
+2. Open **Settings**, pick a provider, follow the three steps shown, paste the key, tap **Save**.
 
 The key stays on your phone. It never goes into the APK or the repo.
 
@@ -66,11 +75,17 @@ app/
   app/                 screens (Expo Router)
     (tabs)/index.tsx   Inbox: queue, paste box, Review button
     (tabs)/library.tsx folders and search
-    (tabs)/settings.tsx Gemini key
+    (tabs)/settings.tsx provider, key and model dropdown
     review.tsx         step through summaries, save to folder
     shared.tsx         "Added to queue" screen after a share
   src/
-    summarize.ts       Gemini calls, Instagram fetch
+    summarize.ts       picks the provider, retries, falls back to a lighter model
+    gemini.ts          Gemini calls
+    groq.ts            Groq chat and Whisper calls
+    youtube.ts         YouTube captions
+    instagram.ts       Instagram Reel lookup
+    retry.ts           retry with backoff, error types
+    providers.ts       provider names, key links, setup steps, model lists
     store.tsx          local storage and the processing queue
     links.ts           URL parsing
 ```
