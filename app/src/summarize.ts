@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { discardVideo, readVideo } from "./files";
+import { discardVideo, readVideo, readVideoBase64, videoSize } from "./files";
 import { geminiGenerate, geminiUploadFile } from "./gemini";
 import { MAX_AUDIO_BYTES, chatSummary, transcribeAudio } from "./llm";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
@@ -262,12 +262,17 @@ async function geminiFromFile(v: LocalVideo, key: string, model: string, onStatu
   if (v.size > MAX_VIDEO_BYTES) throw new SummarizeError("This video is over 100 MB. Trim it, then share it again.");
 
   onStatus("Reading the video…");
-  const bytes = await readVideo(v.uri);
+  const size = await videoSize(v.uri);
+  if (size === 0) throw new SummarizeError("The video file is empty or missing. Share it again.");
 
   let part: object;
-  if (bytes.byteLength <= MAX_INLINE_BYTES) {
-    part = { inline_data: { mime_type: v.mime, data: toBase64(bytes) } };
+  if (size <= MAX_INLINE_BYTES) {
+    const data = await readVideoBase64(v.uri);
+    if (!data) throw new SummarizeError("Could not read the video file. Share it again.");
+    part = { inline_data: { mime_type: v.mime, data } };
   } else {
+    const bytes = await readVideo(v.uri);
+    if (bytes.byteLength === 0) throw new SummarizeError("Could not read the video file. Share it again.");
     onStatus("Uploading the video to Gemini…");
     try {
       const up = await withRetry(

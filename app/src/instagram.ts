@@ -179,6 +179,7 @@ function decodeEntities(s: string): string {
 
 export function toBase64(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (!bytes.length) throw new Error("No video data to encode.");
   let binary = "";
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) {
