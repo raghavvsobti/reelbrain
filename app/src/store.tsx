@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
-import { detectPlatform, extractUrl } from "./links";
+import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { summarizeLink } from "./summarize";
 import { DEFAULT_MODEL, type Folder, type Item, type Settings } from "./types";
 
@@ -115,8 +115,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [pump]);
 
   const addLink = useCallback((text: string) => {
-    const url = extractUrl(text);
+    let url = extractUrl(text);
     if (!url) return { ok: false, reason: "No link found." };
+    // Drop Instagram's tracking params so the same Reel never queues twice.
+    const igCode = instagramShortcode(url);
+    if (igCode) url = `https://www.instagram.com/reel/${igCode}/`;
     const platform = detectPlatform(url);
     if (platform === "other") return { ok: false, reason: "Only YouTube and Instagram links work." };
     const dupe = dataRef.current.items.find((i) => i.url === url && i.status !== "failed");

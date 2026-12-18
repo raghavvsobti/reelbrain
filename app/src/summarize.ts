@@ -132,12 +132,23 @@ async function fetchInstagram(url: string): Promise<{ videoBase64?: string; capt
   const code = instagramShortcode(url);
   if (!code) throw new SummarizeError("This Instagram link has no post ID.");
 
-  const pages = [
-    `https://www.instagram.com/reel/${code}/embed/captioned/`,
-    `https://www.instagram.com/p/${code}/`,
-  ];
   let videoUrl: string | undefined;
   let caption: string | undefined;
+  const notes: string[] = [];
+
+  // 1. The same public query instagram.com runs for logged-out visitors.
+  try {
+    const media = await instagramGraphql(code);
+    videoUrl = media.videoUrl;
+    caption = media.caption;
+  } catch (e) {
+    notes.push(e instanceof Error ? e.message : "graphql failed");
+  }
+
+  // 2. Fallback: the public embed page.
+  const pages = videoUrl
+    ? []
+    : [`https://www.instagram.com/reel/${code}/embed/captioned/`, `https://www.instagram.com/p/${code}/`];
 
   for (const page of pages) {
     try {
@@ -152,15 +163,101 @@ async function fetchInstagram(url: string): Promise<{ videoBase64?: string; capt
     }
   }
 
-  if (!videoUrl) return { caption };
+  if (!videoUrl) {
+    if (!caption && notes.length)
+      throw new SummarizeError(`Instagram blocked this post (${notes.join("; ")}). Tap Retry in a minute.`);
+    return { caption };
+  }
   const video = await fetch(videoUrl, { headers: { "User-Agent": UA } });
-  if (!video.ok) return { caption };
+  if (!video.ok) {
+    if (caption) return { caption };
+    throw new SummarizeError(`Instagram video download failed (HTTP ${video.status}). Tap Retry.`);
+  }
   const buf = await video.arrayBuffer();
   if (buf.byteLength > MAX_INLINE_BYTES) {
     if (caption) return { caption };
     throw new SummarizeError("This Reel is too long for the free tier (over 18 MB).");
   }
   return { videoBase64: toBase64(buf), caption };
+}
+
+const IG_APP_ID = "936619743392459";
+const IG_DOC_ID = "27130156389949648";
+const IG_QUERY = "PolarisLoggedOutDesktopWWWPostRootContentQuery";
+const SHORTCODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/** Shortcode to numeric media ID. Private-post codes carry 28 extra chars. */
+export function shortcodeToMediaId(code: string): string {
+  const core = code.length > 28 ? code.slice(0, -28) : code;
+  let id = BigInt(0);
+  for (const ch of core) id = id * BigInt(64) + BigInt(SHORTCODE_CHARS.indexOf(ch));
+  return id.toString();
+}
+
+type IgVersion = { url: string; width?: number; height?: number };
+
+async function instagramGraphql(code: string): Promise<{ videoUrl?: string; caption?: string }> {
+  const mediaId = shortcodeToMediaId(code);
+  const apiHeaders = {
+    "User-Agent": UA,
+    "X-IG-App-ID": IG_APP_ID,
+    "X-ASBD-ID": "359341",
+    "X-IG-WWW-Claim": "0",
+    Origin: "https://www.instagram.com",
+    Accept: "*/*",
+  };
+
+  // The home page sets cookies (kept by the app's cookie jar) and holds the LSD token.
+  const home = await fetch("https://www.instagram.com/", { headers: { "User-Agent": UA } });
+  const html = await home.text();
+  const lsd =
+    html.match(/"LSD",\[\],\{"token":"([^"]+)"/)?.[1] ??
+    html.match(/<script[^>]*id="__eqmc"[^>]*>\s*\{[^<]*?"l":"([^"]+)"/)?.[1];
+  if (!lsd) throw new Error(`no token, home ${home.status}`);
+  const csrf = (home.headers.get("set-cookie") ?? "").match(/csrftoken=([^;,\s]+)/)?.[1];
+
+  await fetch(
+    `https://www.instagram.com/api/v1/web/get_ruling_for_content/?content_type=MEDIA&target_id=${mediaId}`,
+    { headers: apiHeaders },
+  ).catch(() => undefined);
+
+  const body = new URLSearchParams({
+    lsd,
+    fb_api_caller_class: "RelayModern",
+    fb_api_req_friendly_name: IG_QUERY,
+    server_timestamps: "true",
+    variables: JSON.stringify({ media_id: mediaId }),
+    doc_id: IG_DOC_ID,
+  }).toString();
+
+  const res = await fetch("https://www.instagram.com/api/graphql", {
+    method: "POST",
+    headers: {
+      ...apiHeaders,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-FB-Friendly-Name": IG_QUERY,
+      "X-FB-LSD": lsd,
+      "X-Requested-With": "XMLHttpRequest",
+      Referer: `https://www.instagram.com/reel/${code}/`,
+      ...(csrf ? { "X-CSRFToken": csrf } : {}),
+    },
+    body,
+  });
+  if (!res.ok) throw new Error(`query HTTP ${res.status}`);
+  const json = await res.json().catch(() => null);
+  const media = json?.data?.xig_polaris_media?.if_not_gated_logged_out;
+  if (!media) throw new Error("empty response, post may be private");
+
+  // Carousel posts keep videos in their children.
+  const node =
+    media.video_versions?.length
+      ? media
+      : (media.carousel_media ?? []).find((m: { video_versions?: IgVersion[] }) => m.video_versions?.length);
+  const versions: IgVersion[] = node?.video_versions ?? [];
+  // Smallest file is plenty for Gemini and stays under the inline limit.
+  const pick = [...versions].sort((a, b) => (a.width ?? 0) - (b.width ?? 0))[0];
+  const caption: string | undefined = media.caption?.text || undefined;
+  return { videoUrl: pick?.url, caption };
 }
 
 function findVideoUrl(html: string): string | undefined {
