@@ -1,7 +1,146 @@
-import type { ReactNode } from "react";
-import { Linking, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
-import { space, useTheme } from "./theme";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import type { ComponentProps, ReactNode } from "react";
+import { Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { lift, radius, space, useTheme, type Theme } from "./theme";
 import type { Item, Summary } from "./types";
+
+export type IconName = ComponentProps<typeof Ionicons>["name"];
+export const Icon = Ionicons;
+
+/** The app mark: a note page with a play button. */
+export function Logo({ size = 32 }: { size?: number }) {
+  return (
+    <Image
+      source={require("../assets/logo.png")}
+      style={{ width: size, height: size, borderRadius: size * 0.22 }}
+      accessibilityLabel="Reelbrain logo"
+    />
+  );
+}
+
+/** Asks before a destructive action. Works on the phone and in the browser. */
+export function confirmAction(title: string, body: string | undefined, action: string, run: () => void) {
+  if (Platform.OS === "web") {
+    if (window.confirm(body ? `${title} ${body}` : title)) run();
+    return;
+  }
+  Alert.alert(title, body, [
+    { text: "Cancel", style: "cancel" },
+    { text: action, style: "destructive", onPress: run },
+  ]);
+}
+
+export function IconButton({
+  name,
+  label,
+  onPress,
+  color,
+  size = 22,
+}: {
+  name: IconName;
+  /** Read by screen readers. */
+  label: string;
+  onPress: () => void;
+  color?: string;
+  size?: number;
+}) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => ({ padding: space(2), borderRadius: radius.pill, opacity: pressed ? 0.5 : 1 })}
+    >
+      <Icon name={name} size={size} color={color ?? t.text} />
+    </Pressable>
+  );
+}
+
+const SOURCES: Record<Item["platform"], { label: string; icon: IconName; color: keyof Theme }> = {
+  youtube: { label: "YouTube", icon: "logo-youtube", color: "youtube" },
+  instagram: { label: "Instagram", icon: "logo-instagram", color: "instagram" },
+  file: { label: "Video file", icon: "videocam", color: "file" },
+  note: { label: "Written", icon: "create", color: "note" },
+  other: { label: "Link", icon: "link", color: "note" },
+};
+
+/** A small colored icon and name for where a note came from. */
+export function SourceBadge({ item, compact }: { item: Item; compact?: boolean }) {
+  const t = useTheme();
+  const s = SOURCES[item.platform] ?? SOURCES.other;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space(1.5) }}>
+      <Icon name={s.icon} size={compact ? 13 : 15} color={t[s.color]} />
+      <Text style={{ color: t.muted, fontSize: compact ? 12 : 13, fontWeight: "600" }}>{s.label}</Text>
+    </View>
+  );
+}
+
+export function Pill({ label, tone = "plain", icon }: { label: string; tone?: "plain" | "accent" | "ok" | "danger"; icon?: IconName }) {
+  const t = useTheme();
+  const bg = tone === "accent" ? t.soft : tone === "ok" ? t.okSoft : tone === "danger" ? t.dangerSoft : t.sub;
+  const fg = tone === "accent" ? t.accent : tone === "ok" ? t.ok : tone === "danger" ? t.danger : t.muted;
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: space(1),
+        backgroundColor: bg,
+        borderRadius: radius.pill,
+        paddingHorizontal: space(2.5),
+        paddingVertical: space(1),
+        alignSelf: "flex-start",
+        maxWidth: "100%",
+      }}
+    >
+      {icon && <Icon name={icon} size={12} color={fg} />}
+      <Text style={{ color: fg, fontSize: 12, fontWeight: "700", flexShrink: 1 }} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** The floating action button. */
+export function Fab({ label, icon, onPress }: { label: string; icon: IconName; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        {
+          position: "absolute",
+          right: space(4),
+          bottom: space(4),
+          flexDirection: "row",
+          alignItems: "center",
+          gap: space(1.5),
+          backgroundColor: t.accent,
+          borderRadius: radius.pill,
+          paddingVertical: space(3.5),
+          paddingLeft: space(4),
+          paddingRight: space(5),
+          opacity: pressed ? 0.85 : 1,
+        },
+        lift(t, 2),
+      ]}
+    >
+      <Icon name={icon} size={20} color={t.accentText} />
+      <Text style={{ color: t.accentText, fontWeight: "800", fontSize: 15 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function formatDay(ms?: number): string {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString([], { day: "numeric", month: "short", ...(sameYear ? {} : { year: "2-digit" }) });
+}
 
 export function Button({
   label,
@@ -9,12 +148,14 @@ export function Button({
   kind = "primary",
   disabled,
   style,
+  icon,
 }: {
   label: string;
   onPress: () => void;
   kind?: "primary" | "ghost" | "danger";
   disabled?: boolean;
   style?: ViewStyle;
+  icon?: IconName;
 }) {
   const t = useTheme();
   const bg = kind === "primary" ? t.accent : "transparent";
@@ -31,6 +172,7 @@ export function Button({
         style,
       ]}
     >
+      {icon && <Icon name={icon} size={18} color={fg} />}
       <Text style={[styles.btnText, { color: fg }]}>{label}</Text>
     </Pressable>
   );
@@ -86,13 +228,15 @@ export function SummaryView({ summary, url }: { summary: Summary; url: string })
           No video or speech was available, so this comes from the caption only.
         </Text>
       )}
-      <Text style={[styles.body, { color: t.text }]}>{summary.summary}</Text>
+      {summary.summary ? <Text style={[styles.body, { color: t.text }]}>{summary.summary}</Text> : null}
 
-      <Section title="Key points">
-        {summary.keyPoints.map((p, i) => (
-          <Row key={i} marker={`${i + 1}`} text={p} />
-        ))}
-      </Section>
+      {summary.keyPoints.length > 0 && (
+        <Section title="Key points">
+          {summary.keyPoints.map((p, i) => (
+            <Row key={i} marker={`${i + 1}`} text={p} />
+          ))}
+        </Section>
+      )}
 
       {summary.actionItems.length > 0 && (
         <Section title="Do this">
@@ -156,8 +300,7 @@ export function statusLabel(item: Item): string {
 }
 
 export function sourceLabel(item: Item): string {
-  if (item.platform === "file") return "Video file";
-  return item.platform === "youtube" ? "YouTube" : item.platform === "instagram" ? "Instagram" : "Link";
+  return (SOURCES[item.platform] ?? SOURCES.other).label;
 }
 
 export const styles = StyleSheet.create({
@@ -166,10 +309,13 @@ export const styles = StyleSheet.create({
     paddingHorizontal: space(5),
     borderRadius: 14,
     borderWidth: 1,
+    flexDirection: "row",
+    gap: space(2),
     alignItems: "center",
     justifyContent: "center",
   },
   btnText: { fontSize: 16, fontWeight: "700" },
+  btnSmall: { paddingVertical: space(2), paddingHorizontal: space(3), borderRadius: 12 },
   chip: {
     paddingVertical: space(2),
     paddingHorizontal: space(3.5),
@@ -195,6 +341,6 @@ export const styles = StyleSheet.create({
     paddingVertical: space(3),
     fontSize: 16,
   },
-  card: { borderWidth: 1, borderRadius: 16, padding: space(4), marginBottom: space(3) },
+  card: { borderWidth: 1, borderRadius: 18, padding: space(4), marginBottom: space(3) },
   screen: { flex: 1 },
 });

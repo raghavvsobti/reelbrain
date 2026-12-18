@@ -1,18 +1,20 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Alert, Platform, ScrollView, Share, Text, View } from "react-native";
+import { ScrollView, Share, Text, View } from "react-native";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
-import { Button, Chip, Empty, SummaryView, styles } from "../../src/ui";
+import { Chip, Empty, IconButton, Pill, SourceBadge, SummaryView, confirmAction, formatDay, styles } from "../../src/ui";
 
 export default function Note() {
   const t = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { items, folders, saveTo, remove } = useStore();
+  const { items, folders, moveMany, remove } = useStore();
   const item = items.find((i) => i.id === id);
 
   if (!item?.result) return <Empty title="Note not found" body="It may have been deleted." />;
   const r = item.result;
+  const link = item.kind === "file" ? "" : item.url;
+  const folder = folders.find((f) => f.id === item.folderId);
 
   const share = () =>
     Share.share({
@@ -20,43 +22,49 @@ export default function Note() {
         r.title,
         "",
         r.summary,
-        "",
-        ...r.keyPoints.map((p, i) => `${i + 1}. ${p}`),
+        ...(r.keyPoints.length ? ["", ...r.keyPoints.map((p, i) => `${i + 1}. ${p}`)] : []),
         ...(r.actionItems.length ? ["", "Do this:", ...r.actionItems.map((a) => `- ${a}`)] : []),
-        ...(item.kind === "file" ? [] : ["", item.url]),
+        ...(link ? ["", link] : []),
       ].join("\n"),
     });
 
-  const del = () => {
-    const run = () => {
+  const del = () =>
+    confirmAction("Delete this note?", "This cannot be undone.", "Delete", () => {
       remove(item.id);
       router.back();
-    };
-    if (Platform.OS === "web") {
-      if (window.confirm("Delete this note?")) run();
-    } else {
-      Alert.alert("Delete this note?", undefined, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: run },
-      ]);
-    }
-  };
+    });
 
   return (
-    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: space(5), paddingBottom: space(12) }}>
-      <Stack.Screen options={{ title: "" }} />
-      <SummaryView summary={r} url={item.kind === "file" ? "" : item.url} />
+    <ScrollView
+      style={{ backgroundColor: t.bg }}
+      contentContainerStyle={{ padding: space(5), paddingBottom: space(12), maxWidth: 760, width: "100%", alignSelf: "center" }}
+    >
+      <Stack.Screen
+        options={{
+          title: "",
+          headerRight: () => (
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <IconButton name="create-outline" label="Edit note" onPress={() => router.push({ pathname: "/edit/[id]", params: { id: item.id } })} />
+              <IconButton name="share-outline" label="Share note" onPress={share} />
+              <IconButton name="trash-outline" label="Delete note" onPress={del} color={t.danger} />
+            </View>
+          ),
+        }}
+      />
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space(2.5), marginBottom: space(3) }}>
+        <SourceBadge item={item} />
+        {folder && <Pill label={folder.name} tone="accent" icon="folder" />}
+        <Text style={{ color: t.muted, fontSize: 13 }}>{formatDay(item.savedAt ?? item.createdAt)}</Text>
+      </View>
+
+      <SummaryView summary={r} url={link} />
 
       <Text style={[styles.label, { color: t.muted, marginTop: space(8), marginBottom: space(2) }]}>Folder</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {folders.map((f) => (
-          <Chip key={f.id} label={f.name} active={item.folderId === f.id} onPress={() => saveTo(item.id, f.id)} />
+          <Chip key={f.id} label={f.name} active={item.folderId === f.id} onPress={() => moveMany([item.id], f.id)} />
         ))}
-      </View>
-
-      <View style={{ flexDirection: "row", gap: space(2), marginTop: space(6) }}>
-        <Button label="Share" kind="ghost" onPress={share} style={{ flex: 1 }} />
-        <Button label="Delete" kind="danger" onPress={del} />
+        <Chip label="No folder" active={!folder} onPress={() => moveMany([item.id], undefined)} />
       </View>
     </ScrollView>
   );

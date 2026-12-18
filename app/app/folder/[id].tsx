@@ -25,7 +25,7 @@ export default function FolderScreen() {
       deleteFolder(folder.id);
       router.back();
     };
-    const msg = "Its notes go back to your inbox.";
+    const msg = "Its notes stay in Notes, with no folder.";
     if (Platform.OS === "web") {
       if (window.confirm(`Delete "${folder.name}"? ${msg}`)) run();
     } else {
@@ -63,12 +63,12 @@ export default function FolderScreen() {
             </View>
           ) : (
             <View style={{ flexDirection: "row", gap: space(2), marginBottom: space(4) }}>
-              <Button label="Rename" kind="ghost" onPress={() => setEditing(true)} />
-              <Button label="Delete folder" kind="danger" onPress={confirmDelete} />
+              <Button label="Rename" kind="ghost" icon="create-outline" onPress={() => setEditing(true)} />
+              <Button label="Delete folder" kind="danger" icon="trash-outline" onPress={confirmDelete} />
             </View>
           )
         }
-        ListEmptyComponent={<Empty title="Nothing here yet" body="Save summaries to this folder from Review." />}
+        ListEmptyComponent={<Empty title="Nothing here yet" body="Save summaries to this folder from Review, or move notes here from Notes." />}
         renderItem={({ item }) => (
           <Pressable
             onPress={() => router.push(`/note/${item.id}`)}

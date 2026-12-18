@@ -4,9 +4,9 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { AUTO_RETRY_MINUTES, useStore } from "../../src/store";
-import { space, useTheme } from "../../src/theme";
+import { lift, space, useTheme } from "../../src/theme";
 import { PROVIDERS } from "../../src/providers";
-import { Button, Empty, sourceLabel, statusLabel, styles, autoRetryLabel } from "../../src/ui";
+import { Button, Empty, Icon, Pill, SourceBadge, autoRetryLabel, statusLabel, styles } from "../../src/ui";
 import type { Item } from "../../src/types";
 
 export default function Inbox() {
@@ -51,7 +51,7 @@ export default function Inbox() {
   return (
     <FlatList
       style={{ backgroundColor: t.bg }}
-      contentContainerStyle={{ padding: space(4), paddingBottom: space(10) }}
+      contentContainerStyle={{ padding: space(4), paddingBottom: space(10), maxWidth: 760, width: "100%", alignSelf: "center" }}
       data={inbox}
       keyExtractor={(i) => i.id}
       ListHeaderComponent={
@@ -68,45 +68,59 @@ export default function Inbox() {
             </Pressable>
           )}
 
-          <View style={{ flexDirection: "row", gap: space(2) }}>
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              onSubmitEditing={() => add()}
-              placeholder="Paste a YouTube or Instagram link"
-              placeholderTextColor={t.muted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="go"
-              style={[styles.input, { flex: 1, color: t.text, borderColor: t.border, backgroundColor: t.card }]}
-            />
-            {text ? (
-              <Button label="Add" onPress={() => add()} />
-            ) : (
-              <Button label="Paste" kind="ghost" onPress={paste} />
+          {/* Add a link or a video */}
+          <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, padding: space(3) }, lift(t)]}>
+            <View style={{ flexDirection: "row", gap: space(2) }}>
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                onSubmitEditing={() => add()}
+                placeholder="Paste a YouTube or Instagram link"
+                placeholderTextColor={t.muted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="go"
+                style={[styles.input, { flex: 1, minWidth: 0, color: t.text, borderColor: t.border, backgroundColor: t.sub }]}
+              />
+              {text ? (
+                <Button label="Add" onPress={() => add()} />
+              ) : (
+                <Button label="Paste" kind="ghost" icon="clipboard-outline" onPress={paste} />
+              )}
+            </View>
+            {Platform.OS !== "web" && (
+              <Pressable
+                onPress={pickVideo}
+                accessibilityRole="button"
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: space(2),
+                  marginTop: space(3),
+                  paddingHorizontal: space(1),
+                  opacity: pressed ? 0.6 : 1,
+                })}
+              >
+                <Icon name="videocam-outline" size={18} color={t.accent} />
+                <Text style={{ color: t.accent, fontWeight: "700" }}>Pick a video from your phone</Text>
+              </Pressable>
             )}
+            {msg && <Text style={{ color: t.muted, marginTop: space(2.5), paddingHorizontal: space(1) }}>{msg}</Text>}
           </View>
-          {Platform.OS !== "web" && (
-            <Button
-              label="Pick a video from your phone"
-              kind="ghost"
-              onPress={pickVideo}
-              style={{ marginTop: space(2) }}
-            />
-          )}
-          {msg && <Text style={{ color: t.muted, marginTop: space(2) }}>{msg}</Text>}
 
           {ready > 0 && (
             <Button
               label={`Review ${ready} ${ready === 1 ? "summary" : "summaries"}`}
+              icon="sparkles"
               onPress={() => router.push("/review")}
-              style={{ marginTop: space(4) }}
+              style={{ marginTop: space(1) }}
             />
           )}
           {failed > 0 && (
             <Button
               label={`Retry ${failed} failed`}
               kind="ghost"
+              icon="refresh"
               onPress={retryFailed}
               style={{ marginTop: space(3) }}
             />
@@ -115,6 +129,9 @@ export default function Inbox() {
             <Text style={{ color: t.muted, marginTop: space(3), textAlign: "center" }}>
               {busy} still summarizing. Keep the app open.
             </Text>
+          )}
+          {inbox.length > 0 && (
+            <Text style={[styles.label, { color: t.muted, marginTop: space(6) }]}>Queue</Text>
           )}
         </View>
       }
@@ -149,19 +166,26 @@ function InboxRow({
 }) {
   const t = useTheme();
   const color =
-    item.status === "failed" ? t.danger : item.status === "ready" ? t.ok : t.muted;
+    item.status === "failed" ? t.danger : t.muted;
   return (
-    <Pressable onPress={onOpen} style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: space(1.5) }}>
-        <Text style={[styles.label, { color: t.accent, flex: 1 }]}>{sourceLabel(item)}</Text>
+    <Pressable onPress={onOpen} style={[styles.card, { backgroundColor: t.card, borderColor: t.border }, lift(t)]}>
+      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: space(2) }}>
+        <View style={{ flex: 1 }}>
+          <SourceBadge item={item} />
+        </View>
         {item.status === "processing" && <ActivityIndicator size="small" color={t.accent} />}
+        {item.status === "ready" && <Pill label="Ready" tone="ok" icon="checkmark-circle" />}
+        {item.status === "pending" && <Pill label="Waiting" icon="time-outline" />}
+        {item.status === "failed" && <Pill label="Failed" tone="danger" icon="alert-circle" />}
       </View>
-      <Text style={{ color: t.text, fontSize: 16, fontWeight: "700" }} numberOfLines={2}>
+      <Text style={{ color: t.text, fontSize: 16, fontWeight: "700", lineHeight: 22 }} numberOfLines={2}>
         {item.result?.title ?? (item.kind === "file" ? (item.fileName ?? "Video file") : item.url)}
       </Text>
-      <Text style={{ color, marginTop: space(1.5) }} numberOfLines={3}>
-        {statusLabel(item)}
-      </Text>
+      {item.status !== "pending" && (
+        <Text style={{ color, marginTop: space(1.5), lineHeight: 20 }} numberOfLines={3}>
+          {item.status === "ready" ? (item.result?.summary ?? statusLabel(item)) : statusLabel(item)}
+        </Text>
+      )}
       {autoRetryLabel(item, AUTO_RETRY_MINUTES.length) && (
         <Text style={{ color: t.accent, marginTop: space(1.5), fontWeight: "600" }}>
           {autoRetryLabel(item, AUTO_RETRY_MINUTES.length)}
@@ -174,8 +198,8 @@ function InboxRow({
       )}
       {item.status === "failed" && (
         <View style={{ flexDirection: "row", gap: space(2), marginTop: space(3) }}>
-          <Button label="Retry" kind="ghost" onPress={onRetry} />
-          <Button label="Remove" kind="danger" onPress={onRemove} />
+          <Button label="Retry" kind="ghost" icon="refresh" onPress={onRetry} style={styles.btnSmall} />
+          <Button label="Remove" kind="danger" icon="trash-outline" onPress={onRemove} style={styles.btnSmall} />
         </View>
       )}
     </Pressable>

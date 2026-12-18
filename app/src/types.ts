@@ -13,7 +13,8 @@ export type ItemStatus = "pending" | "processing" | "ready" | "failed" | "saved"
 export type Item = {
   id: string;
   url: string;
-  platform: "youtube" | "instagram" | "other" | "file";
+  /** "note" is a note the person wrote by hand. */
+  platform: "youtube" | "instagram" | "other" | "file" | "note";
   /** A video file the person shared or picked. Missing on link items. */
   kind?: "link" | "file";
   fileUri?: string;

@@ -1,11 +1,14 @@
 import { Tabs } from "expo-router";
-import { Text } from "react-native";
+import { Text, View, type ColorValue } from "react-native";
 import { useStore } from "../../src/store";
-import { useTheme } from "../../src/theme";
+import { space, useTheme } from "../../src/theme";
+import { Icon, Logo, type IconName } from "../../src/ui";
 
-const icon = (glyph: string) => ({ color }: { color: import("react-native").ColorValue }) => (
-  <Text style={{ color, fontSize: 18, fontWeight: "700" }}>{glyph}</Text>
-);
+const tabIcon =
+  (on: IconName, off: IconName) =>
+  ({ color, focused }: { color: ColorValue; focused: boolean }) => (
+    <Icon name={focused ? on : off} size={22} color={color as string} />
+  );
 
 export default function TabsLayout() {
   const t = useTheme();
@@ -17,24 +20,32 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: t.bg },
         headerTintColor: t.text,
         headerShadowVisible: false,
-        headerTitleStyle: { fontWeight: "800", fontSize: 22 },
+        headerTitleAlign: "left",
+        headerTitleStyle: { fontWeight: "800", fontSize: 24 },
         sceneStyle: { backgroundColor: t.bg },
         tabBarStyle: { backgroundColor: t.card, borderTopColor: t.border },
         tabBarActiveTintColor: t.accent,
         tabBarInactiveTintColor: t.muted,
+        tabBarLabelStyle: { fontWeight: "600" },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: "Inbox",
-          tabBarIcon: icon("▤"),
+          headerTitle: () => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space(2.5) }}>
+              <Logo size={34} />
+              <Text style={{ color: t.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.3 }}>Reelbrain</Text>
+            </View>
+          ),
+          tabBarIcon: tabIcon("file-tray-full", "file-tray-full-outline"),
           tabBarBadge: ready > 0 ? ready : undefined,
           tabBarBadgeStyle: { backgroundColor: t.accent, color: t.accentText },
         }}
       />
-      <Tabs.Screen name="library" options={{ title: "Library", tabBarIcon: icon("▦") }} />
-      <Tabs.Screen name="settings" options={{ title: "Settings", tabBarIcon: icon("⚙") }} />
+      <Tabs.Screen name="notes" options={{ title: "Notes", tabBarIcon: tabIcon("reader", "reader-outline") }} />
+      <Tabs.Screen name="settings" options={{ title: "Settings", tabBarIcon: tabIcon("settings", "settings-outline") }} />
     </Tabs>
   );
 }

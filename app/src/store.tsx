@@ -15,7 +15,7 @@ import { importVideo, type VideoInput } from "./files";
 import { discardVideo, summarizeItem } from "./summarize";
 import { OFFLINE_MESSAGE, SummarizeError, isNetworkError } from "./retry";
 import { DEFAULT_MODELS, emptyKeys } from "./providers";
-import type { Folder, Item, Settings } from "./types";
+import type { Folder, Item, Settings, Summary } from "./types";
 
 const KEY = "recap:v1";
 const CONCURRENCY = 3;
@@ -41,6 +41,8 @@ function migrateSettings(raw: unknown): Settings {
   };
 }
 
+export type NoteInput = { result: Summary; folderId?: string; url?: string };
+
 type Store = Data & {
   loaded: boolean;
   addLink: (text: string) => { ok: boolean; reason?: string };
@@ -49,6 +51,12 @@ type Store = Data & {
   retryFailed: () => void;
   remove: (id: string) => void;
   saveTo: (id: string, folderId: string) => void;
+  /** Writes a new note by hand. It skips the inbox. */
+  createNote: (note: NoteInput) => Item;
+  updateNote: (id: string, note: NoteInput) => void;
+  removeMany: (ids: string[]) => void;
+  /** Moves notes to a folder. No folder id means "no folder". */
+  moveMany: (ids: string[], folderId?: string) => void;
   createFolder: (name: string) => Folder;
   renameFolder: (id: string, name: string) => void;
   deleteFolder: (id: string) => void;
@@ -226,6 +234,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setData((d) => ({ ...d, items: d.items.filter((i) => i.id !== id) }));
       },
       saveTo: (id, folderId) => patchItem(id, { status: "saved", folderId, savedAt: Date.now() }),
+      createNote: ({ result, folderId, url }) => {
+        const now = Date.now();
+        const item: Item = {
+          id: uid(),
+          url: url?.trim() ?? "",
+          platform: "note",
+          kind: "link",
+          status: "saved",
+          createdAt: now,
+          savedAt: now,
+          result,
+          folderId,
+        };
+        setData((d) => ({ ...d, items: [item, ...d.items] }));
+        return item;
+      },
+      updateNote: (id, { result, folderId, url }) =>
+        setData((d) => ({
+          ...d,
+          items: d.items.map((i) =>
+            i.id === id ? { ...i, result, folderId, ...(url !== undefined && i.kind !== "file" ? { url: url.trim() } : {}) } : i,
+          ),
+        })),
+      removeMany: (ids) => {
+        const gone = new Set(ids);
+        for (const i of dataRef.current.items) if (gone.has(i.id)) discardVideo(i.fileUri);
+        setData((d) => ({ ...d, items: d.items.filter((i) => !gone.has(i.id)) }));
+      },
+      moveMany: (ids, folderId) => {
+        const moved = new Set(ids);
+        setData((d) => ({ ...d, items: d.items.map((i) => (moved.has(i.id) ? { ...i, folderId } : i)) }));
+      },
       createFolder: (name) => {
         const clean = name.trim();
         const existing = dataRef.current.folders.find(
@@ -245,10 +285,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setData((d) => ({
           ...d,
           folders: d.folders.filter((f) => f.id !== id),
-          // Notes in a deleted folder go back to the inbox, not the bin.
-          items: d.items.map((i) =>
-            i.folderId === id ? { ...i, folderId: undefined, status: "ready" } : i,
-          ),
+          // Notes in a deleted folder stay in Notes, with no folder.
+          items: d.items.map((i) => (i.folderId === id ? { ...i, folderId: undefined } : i)),
         })),
       updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
     }),

@@ -34,6 +34,15 @@ Pick a provider in Settings.
 - Claude, ChatGPT, OpenRouter and Mistral read text only. For Reels and video files they borrow your Gemini key (or Groq key) to listen first. One free Gemini key covers this.
 - Each provider has a model dropdown. Tap Refresh list to load the models your key can use.
 
+## Notes
+
+The Notes tab lists every saved note in one table. Tap a column head to sort by title, folder or date. Search covers titles, summaries, points and tags. Folder chips filter the table.
+
+- Create: tap **New note** to write a note by hand.
+- Read: tap a row.
+- Update: open a note and tap the pencil. Edit the title, summary, points, tags, link and folder.
+- Delete: open a note and tap the bin. Or long-press rows to select several, then move or delete them together.
+
 ## Instagram login
 
 Instagram hides most Reels from visitors without a login. In Settings, tap **Log in to Instagram** and sign in on Instagram's own page. Reelbrain then opens each Reel in a hidden in-app browser with your session and reads the video address from the page. Your password goes to Instagram only. The cookies stay in the phone's WebView.
@@ -101,7 +110,7 @@ Sharing into the app needs a real build. Expo Go can't receive shares.
 app/
   app/                 screens (Expo Router)
     (tabs)/index.tsx   Inbox: queue, paste box, Review button
-    (tabs)/library.tsx folders and search
+    (tabs)/notes.tsx folders and search
     (tabs)/settings.tsx provider, key and model dropdown
     review.tsx         step through summaries, save to folder
     shared.tsx         "Added to queue" screen after a share
