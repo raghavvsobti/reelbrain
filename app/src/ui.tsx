@@ -142,7 +142,9 @@ export function statusLabel(item: Item): string {
     case "ready":
       return "Ready to review";
     case "failed":
-      return item.error ?? "Failed";
+      return item.retryAt && item.retryAt > Date.now()
+        ? `${item.error ?? "Failed"} Retrying automatically at ${new Date(item.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`
+        : (item.error ?? "Failed");
     case "saved":
       return "Saved";
   }

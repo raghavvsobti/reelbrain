@@ -13,11 +13,14 @@ import { AppState } from "react-native";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { importVideo, type VideoInput } from "./files";
 import { discardVideo, summarizeItem } from "./summarize";
+import { SummarizeError } from "./retry";
 import { DEFAULT_MODELS, emptyKeys } from "./providers";
 import type { Folder, Item, Settings } from "./types";
 
 const KEY = "recap:v1";
 const CONCURRENCY = 3;
+/** Minutes to wait before each automatic retry of a failed item. */
+export const AUTO_RETRY_MINUTES = [2, 5, 15, 30];
 
 type Data = { items: Item[]; folders: Folder[]; settings: Settings };
 
@@ -98,24 +101,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const pump = useCallback(() => {
     const { items, settings } = dataRef.current;
     if (!settings.keys[settings.provider]) return;
-    const queue = items.filter((i) => i.status === "pending" && !running.current.has(i.id));
+    const now = Date.now();
+    const queue = items.filter(
+      (i) =>
+        !running.current.has(i.id) &&
+        (i.status === "pending" || (i.status === "failed" && i.retryAt !== undefined && i.retryAt <= now)),
+    );
     const free = CONCURRENCY - running.current.size;
     for (const item of queue.slice(0, Math.max(0, free))) {
       running.current.add(item.id);
-      patchItem(item.id, { status: "processing", error: undefined });
+      patchItem(item.id, { status: "processing", error: undefined, retryAt: undefined });
       summarizeItem(item, settings, (progress) => patchItem(item.id, { progress }))
         .then((result) => {
-          patchItem(item.id, { status: "ready", result, progress: undefined, fileUri: undefined });
+          patchItem(item.id, {
+            status: "ready",
+            result,
+            progress: undefined,
+            fileUri: undefined,
+            autoRetries: undefined,
+            retryAt: undefined,
+          });
           // The notes are saved. The video is no longer needed.
           discardVideo(item.fileUri);
         })
-        .catch((e: unknown) =>
+        .catch((e: unknown) => {
+          // Busy servers and dropped connections get a few automatic retries. Wrong keys and missing speech do not.
+          const transient = e instanceof SummarizeError ? e.transient : e instanceof TypeError;
+          const used = item.autoRetries ?? 0;
+          const wait = AUTO_RETRY_MINUTES[used];
           patchItem(item.id, {
             status: "failed",
             progress: undefined,
             error: e instanceof Error ? e.message : "Something went wrong.",
-          }),
-        )
+            autoRetries: transient && wait !== undefined ? used + 1 : used,
+            retryAt: transient && wait !== undefined ? Date.now() + wait * 60_000 : undefined,
+          });
+        })
         .finally(() => {
           running.current.delete(item.id);
           setTimeout(pump, 0);
@@ -127,6 +148,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loaded) pump();
   }, [data.items, data.settings.provider, data.settings.keys, loaded, pump]);
+
+  // Wake up when the next automatic retry is due.
+  useEffect(() => {
+    const due = data.items
+      .filter((i) => i.status === "failed" && i.retryAt !== undefined)
+      .map((i) => i.retryAt as number);
+    if (!due.length) return;
+    const timer = setTimeout(pump, Math.max(1000, Math.min(...due) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [data.items, pump]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => s === "active" && pump());
@@ -177,11 +208,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       loaded,
       addLink,
       addFile,
-      retry: (id) => patchItem(id, { status: "pending", error: undefined, progress: undefined }),
+      retry: (id) =>
+        patchItem(id, { status: "pending", error: undefined, progress: undefined, autoRetries: 0, retryAt: undefined }),
       retryFailed: () =>
         setData((d) => ({
           ...d,
-          items: d.items.map((i) => (i.status === "failed" ? { ...i, status: "pending", error: undefined } : i)),
+          items: d.items.map((i) =>
+            i.status === "failed"
+              ? { ...i, status: "pending", error: undefined, autoRetries: 0, retryAt: undefined }
+              : i,
+          ),
         })),
       remove: (id) => {
         discardVideo(dataRef.current.items.find((i) => i.id === id)?.fileUri);

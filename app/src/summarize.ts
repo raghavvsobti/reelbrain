@@ -81,6 +81,7 @@ async function runWithFallback(
   }
   throw new SummarizeError(
     `${provider.short} is overloaded (${describeFailure(last)}). Tried ${models.join(" and ")}. Tap Retry later, or switch provider in Settings.`,
+    true,
   );
 }
 
@@ -250,6 +251,7 @@ async function transcribeReel(ear: Ear, videoUrl: string, onStatus: Status): Pro
 function busyError(p: ProviderInfo, e: unknown): SummarizeError {
   return new SummarizeError(
     `${p.short} is overloaded (${describeFailure(e)}). Tap Retry later, or switch provider in Settings.`,
+    true,
   );
 }
 

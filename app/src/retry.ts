@@ -1,4 +1,12 @@
-export class SummarizeError extends Error {}
+export class SummarizeError extends Error {
+  /** True when waiting and trying again could work, such as a busy server. */
+  constructor(
+    message: string,
+    public transient = false,
+  ) {
+    super(message);
+  }
+}
 
 /** An HTTP failure worth retrying: busy servers, rate limits, bad gateways. */
 export class ApiError extends Error {

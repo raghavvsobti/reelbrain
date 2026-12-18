@@ -46,7 +46,7 @@ Reelbrain summarizes the file with either provider. Gemini watches the video, an
 files over 14 MB go through Gemini's upload API (up to 100 MB). Groq transcribes
 the audio and needs files under 25 MB. Reelbrain deletes the video once the notes are ready.
 
-Busy servers (503, 429) are retried three times with growing waits. If the model
+Busy servers (503, 429) are retried three times with growing waits. If an item still fails because of a busy server or a network drop, Reelbrain retries it again at 2, 5, 15 and 30 minutes while the app is open or when you reopen it. If the model
 stays busy, Reelbrain switches to a lighter fallback model, then reports a clear error.
 
 ## Download the APK

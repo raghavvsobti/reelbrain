@@ -23,6 +23,9 @@ export type Item = {
   status: ItemStatus;
   createdAt: number;
   error?: string;
+  /** Automatic retries used so far, and when the next one runs. */
+  autoRetries?: number;
+  retryAt?: number;
   /** What the app is doing right now, such as "Retry 1 of 3". */
   progress?: string;
   result?: Summary;
