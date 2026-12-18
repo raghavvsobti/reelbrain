@@ -17,6 +17,8 @@ export type Item = {
   status: ItemStatus;
   createdAt: number;
   error?: string;
+  /** What the app is doing right now, such as "Retry 1 of 3". */
+  progress?: string;
   result?: Summary;
   folderId?: string;
   savedAt?: number;
@@ -24,6 +26,15 @@ export type Item = {
 
 export type Folder = { id: string; name: string; createdAt: number };
 
-export type Settings = { apiKey: string; model: string };
+export type ProviderId = "gemini" | "groq";
 
-export const DEFAULT_MODEL = "gemini-flash-latest";
+export type Settings = {
+  provider: ProviderId;
+  keys: Record<ProviderId, string>;
+  models: Record<ProviderId, string>;
+};
+
+export const DEFAULT_MODELS: Record<ProviderId, string> = {
+  gemini: "gemini-flash-latest",
+  groq: "llama-3.3-70b-versatile",
+};

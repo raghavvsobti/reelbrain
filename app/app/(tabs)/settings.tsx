@@ -1,60 +1,69 @@
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { PROVIDERS, PROVIDER_IDS, listModels } from "../../src/providers";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
-import { DEFAULT_MODEL } from "../../src/types";
-import { Button, styles } from "../../src/ui";
-
-const FALLBACK_MODELS = [DEFAULT_MODEL, "gemini-flash-lite-latest", "gemini-pro-latest"];
+import type { ProviderId, Settings as SettingsData } from "../../src/types";
+import { Button, Chip, styles } from "../../src/ui";
 
 export default function Settings() {
   const t = useTheme();
   const { settings, updateSettings } = useStore();
-  const [key, setKey] = useState(settings.apiKey);
-  const [model, setModel] = useState(settings.model);
-  const [saved, setSaved] = useState(false);
-  const [models, setModels] = useState<string[]>(FALLBACK_MODELS);
+
+  // Drafts. Nothing is stored until Save.
+  const [provider, setProvider] = useState<ProviderId>(settings.provider);
+  const [keys, setKeys] = useState<SettingsData["keys"]>(settings.keys);
+  const [models, setModels] = useState<SettingsData["models"]>(settings.models);
+  const [lists, setLists] = useState<Record<ProviderId, string[]>>({
+    gemini: PROVIDERS.gemini.builtInModels,
+    groq: PROVIDERS.groq.builtInModels,
+  });
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [note, setNote] = useState("Built-in list. Paste your key, then tap Refresh for Google's full list.");
+  const [note, setNote] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const info = PROVIDERS[provider];
+  const model = models[provider] || info.defaultModel;
+  const options = lists[provider].includes(model) ? lists[provider] : [model, ...lists[provider]];
+
+  const pickProvider = (id: ProviderId) => {
+    setProvider(id);
+    setOpen(false);
+    setNote(null);
+  };
 
   const refresh = async () => {
-    const k = key.trim();
+    const k = keys[provider].trim();
     if (!k) {
       setNote("Paste your key above first.");
       return;
     }
     setLoading(true);
     try {
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {
-        headers: { "x-goog-api-key": k },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const names: string[] = (data.models ?? [])
-        .filter(
-          (m: { name: string; supportedGenerationMethods?: string[] }) =>
-            m.name.includes("gemini") && m.supportedGenerationMethods?.includes("generateContent"),
-        )
-        .map((m: { name: string }) => m.name.replace(/^models\//, ""))
-        .sort();
+      const names = await listModels(provider, k);
       if (names.length) {
-        setModels(names);
-        setNote(`${names.length} Gemini models from Google.`);
+        setLists((l) => ({ ...l, [provider]: names }));
+        setNote(`${names.length} models from ${info.short}.`);
       } else {
-        setNote("Google sent no models. Using the built-in list.");
+        setNote(`${info.short} sent no models. Using the built-in list.`);
       }
     } catch (e) {
-      setNote(`Could not load models (${e instanceof Error ? e.message : "error"}). Using the built-in list.`);
+      setNote(`Could not load models (${e instanceof Error ? e.message : "error"}). Check your key.`);
     } finally {
       setLoading(false);
     }
   };
 
-  const options = models.includes(model) ? models : [model, ...models];
-
   const save = () => {
-    updateSettings({ apiKey: key.trim(), model: model.trim() || DEFAULT_MODEL });
+    updateSettings({
+      provider,
+      keys: { gemini: keys.gemini.trim(), groq: keys.groq.trim() },
+      models: {
+        gemini: models.gemini.trim() || PROVIDERS.gemini.defaultModel,
+        groq: models.groq.trim() || PROVIDERS.groq.defaultModel,
+      },
+    });
     setSaved(true);
     setTimeout(() => setSaved(false), 1800);
   };
@@ -62,26 +71,38 @@ export default function Settings() {
   return (
     <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: space(4), paddingBottom: space(12) }}>
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
+        <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(3) }}>Provider</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          {PROVIDER_IDS.map((id) => (
+            <Chip key={id} label={PROVIDERS[id].name} active={provider === id} onPress={() => pickProvider(id)} />
+          ))}
+        </View>
+        <Text style={{ color: t.muted, lineHeight: 21 }}>{info.blurb}</Text>
+      </View>
+
+      <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>
-          Gemini API key
+          {info.short} API key
         </Text>
         <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(3) }}>
-          Recap uses Google's free Gemini tier to watch each video. Your key stays on this phone.
-          No card needed.
+          Free. No card needed. The key stays on this phone.
         </Text>
-        <Text style={{ color: t.text, lineHeight: 22, marginBottom: space(3) }}>
-          1. Open Google AI Studio and sign in.{"\n"}2. Tap Create API key.{"\n"}3. Copy it and paste it below.
-        </Text>
+        {info.steps.map((step, i) => (
+          <View key={step} style={{ flexDirection: "row", marginBottom: space(2) }}>
+            <Text style={{ color: t.accent, fontWeight: "800", width: 22 }}>{i + 1}</Text>
+            <Text style={{ color: t.text, lineHeight: 22, flex: 1 }}>{step}</Text>
+          </View>
+        ))}
         <Button
-          label="Open Google AI Studio"
+          label={info.openLabel}
           kind="ghost"
-          onPress={() => Linking.openURL("https://aistudio.google.com/apikey")}
-          style={{ marginBottom: space(3) }}
+          onPress={() => Linking.openURL(info.keyUrl)}
+          style={{ marginVertical: space(3) }}
         />
         <TextInput
-          value={key}
-          onChangeText={setKey}
-          placeholder="AIza…"
+          value={keys[provider]}
+          onChangeText={(v) => setKeys((k) => ({ ...k, [provider]: v }))}
+          placeholder={info.keyPlaceholder}
           placeholderTextColor={t.muted}
           autoCapitalize="none"
           autoCorrect={false}
@@ -93,15 +114,13 @@ export default function Settings() {
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Model</Text>
         <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(3) }}>
-          If one model returns 503 or runs out of quota, pick another here.
+          Recap retries a busy model, then switches to {info.fallbackModels.join(" or ")}. Pick another here if one
+          keeps failing.
         </Text>
         <Pressable
           accessibilityRole="combobox"
           onPress={() => setOpen((o) => !o)}
-          style={[
-            styles.input,
-            { borderColor: t.border, flexDirection: "row", alignItems: "center", backgroundColor: t.card },
-          ]}
+          style={[styles.input, { borderColor: t.border, flexDirection: "row", alignItems: "center", backgroundColor: t.card }]}
         >
           <Text style={{ color: t.text, fontSize: 16, flex: 1 }} numberOfLines={1}>
             {model}
@@ -117,7 +136,7 @@ export default function Settings() {
                   <Pressable
                     key={m}
                     onPress={() => {
-                      setModel(m);
+                      setModels((all) => ({ ...all, [provider]: m }));
                       setOpen(false);
                     }}
                     style={{
@@ -128,16 +147,16 @@ export default function Settings() {
                       borderColor: t.border,
                     }}
                   >
-                    <Text style={{ color: selected ? t.accent : t.text, fontWeight: selected ? "700" : "400" }}>
-                      {m}
-                    </Text>
+                    <Text style={{ color: selected ? t.accent : t.text, fontWeight: selected ? "700" : "400" }}>{m}</Text>
                   </Pressable>
                 );
               })}
             </ScrollView>
           </View>
         )}
-        <Text style={{ color: t.muted, fontSize: 13, marginTop: space(2) }}>{note}</Text>
+        <Text style={{ color: t.muted, fontSize: 13, marginTop: space(2) }}>
+          {note ?? `Built-in list. Paste your key, then tap Refresh for the full ${info.short} list.`}
+        </Text>
         <Button
           label={loading ? "Loading…" : "Refresh list"}
           kind="ghost"
@@ -150,8 +169,7 @@ export default function Settings() {
       <Button label={saved ? "Saved ✓" : "Save"} onPress={save} />
 
       <Text style={{ color: t.muted, marginTop: space(6), lineHeight: 20, fontSize: 13 }}>
-        Free tier limits apply per day. Personal use stays well under them. Notes live on this
-        device only.
+        Free tiers have daily limits. Personal use stays well under them. Notes live on this device only.
       </Text>
     </ScrollView>
   );

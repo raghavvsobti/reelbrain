@@ -12,7 +12,7 @@ import {
 import { AppState } from "react-native";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { summarizeLink } from "./summarize";
-import { DEFAULT_MODEL, type Folder, type Item, type Settings } from "./types";
+import { DEFAULT_MODELS, type Folder, type Item, type Settings } from "./types";
 
 const KEY = "recap:v1";
 const CONCURRENCY = 3;
@@ -22,13 +22,24 @@ type Data = { items: Item[]; folders: Folder[]; settings: Settings };
 const EMPTY: Data = {
   items: [],
   folders: [],
-  settings: { apiKey: "", model: DEFAULT_MODEL },
+  settings: { provider: "gemini", keys: { gemini: "", groq: "" }, models: { ...DEFAULT_MODELS } },
 };
+
+/** Reads saved settings, including the older single-key format from v1.0.0 to v1.0.2. */
+function migrateSettings(raw: unknown): Settings {
+  const s = (raw ?? {}) as Partial<Settings> & { apiKey?: string; model?: string };
+  return {
+    provider: s.provider ?? "gemini",
+    keys: { ...EMPTY.settings.keys, ...(s.keys ?? {}), ...(!s.keys && s.apiKey ? { gemini: s.apiKey } : {}) },
+    models: { ...EMPTY.settings.models, ...(s.models ?? {}), ...(!s.models && s.model ? { gemini: s.model } : {}) },
+  };
+}
 
 type Store = Data & {
   loaded: boolean;
   addLink: (text: string) => { ok: boolean; reason?: string };
   retry: (id: string) => void;
+  retryFailed: () => void;
   remove: (id: string) => void;
   saveTo: (id: string, folderId: string) => void;
   createFolder: (name: string) => Folder;
@@ -63,7 +74,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setData({
           ...EMPTY,
           ...saved,
-          settings: { ...EMPTY.settings, ...saved.settings },
+          settings: migrateSettings(saved.settings),
           items: (saved.items ?? []).map((i) =>
             i.status === "processing" ? { ...i, status: "pending" } : i,
           ),
@@ -83,17 +94,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const pump = useCallback(() => {
     const { items, settings } = dataRef.current;
-    if (!settings.apiKey) return;
+    if (!settings.keys[settings.provider]) return;
     const queue = items.filter((i) => i.status === "pending" && !running.current.has(i.id));
     const free = CONCURRENCY - running.current.size;
     for (const item of queue.slice(0, Math.max(0, free))) {
       running.current.add(item.id);
       patchItem(item.id, { status: "processing", error: undefined });
-      summarizeLink(item.url, settings.apiKey, settings.model || DEFAULT_MODEL)
-        .then((result) => patchItem(item.id, { status: "ready", result }))
+      summarizeLink(item.url, settings, (progress) => patchItem(item.id, { progress }))
+        .then((result) => patchItem(item.id, { status: "ready", result, progress: undefined }))
         .catch((e: unknown) =>
           patchItem(item.id, {
             status: "failed",
+            progress: undefined,
             error: e instanceof Error ? e.message : "Something went wrong.",
           }),
         )
@@ -107,7 +119,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Run the queue whenever the data changes or the app comes to the front.
   useEffect(() => {
     if (loaded) pump();
-  }, [data.items, data.settings.apiKey, loaded, pump]);
+  }, [data.items, data.settings.provider, data.settings.keys, loaded, pump]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => s === "active" && pump());
@@ -134,7 +146,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...data,
       loaded,
       addLink,
-      retry: (id) => patchItem(id, { status: "pending", error: undefined }),
+      retry: (id) => patchItem(id, { status: "pending", error: undefined, progress: undefined }),
+      retryFailed: () =>
+        setData((d) => ({
+          ...d,
+          items: d.items.map((i) => (i.status === "failed" ? { ...i, status: "pending", error: undefined } : i)),
+        })),
       remove: (id) => setData((d) => ({ ...d, items: d.items.filter((i) => i.id !== id) })),
       saveTo: (id, folderId) => patchItem(id, { status: "saved", folderId, savedAt: Date.now() }),
       createFolder: (name) => {

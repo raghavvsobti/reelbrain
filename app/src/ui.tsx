@@ -83,7 +83,7 @@ export function SummaryView({ summary, url }: { summary: Summary; url: string })
       )}
       {summary.source === "caption" && (
         <Text style={[styles.note, { color: t.muted, borderColor: t.border }]}>
-          Instagram hid the video, so this comes from the caption only.
+          No video or speech was available, so this comes from the caption only.
         </Text>
       )}
       <Text style={[styles.body, { color: t.text }]}>{summary.summary}</Text>
@@ -136,7 +136,7 @@ export function statusLabel(item: Item): string {
     case "pending":
       return "Waiting";
     case "processing":
-      return "Summarizing…";
+      return item.progress ?? "Summarizing…";
     case "ready":
       return "Ready to review";
     case "failed":

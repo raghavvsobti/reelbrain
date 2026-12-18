@@ -4,18 +4,20 @@ import { useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
+import { PROVIDERS } from "../../src/providers";
 import { Button, Empty, sourceLabel, statusLabel, styles } from "../../src/ui";
 import type { Item } from "../../src/types";
 
 export default function Inbox() {
   const t = useTheme();
   const router = useRouter();
-  const { items, addLink, retry, remove, settings } = useStore();
+  const { items, addLink, retry, retryFailed, remove, settings } = useStore();
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
   const inbox = items.filter((i) => i.status !== "saved");
   const ready = inbox.filter((i) => i.status === "ready").length;
+  const failed = inbox.filter((i) => i.status === "failed").length;
   const busy = inbox.filter((i) => i.status === "pending" || i.status === "processing").length;
 
   const add = async (value?: string) => {
@@ -39,13 +41,13 @@ export default function Inbox() {
       keyExtractor={(i) => i.id}
       ListHeaderComponent={
         <View style={{ marginBottom: space(4) }}>
-          {!settings.apiKey && (
+          {!settings.keys[settings.provider] && (
             <Pressable
               onPress={() => router.push("/settings")}
               style={[styles.card, { borderColor: t.accent, backgroundColor: t.soft }]}
             >
               <Text style={{ color: t.text, fontWeight: "700", marginBottom: space(1) }}>
-                One step left: add your free Gemini key
+                One step left: add your free {PROVIDERS[settings.provider].short} key
               </Text>
               <Text style={{ color: t.muted }}>Tap here. It takes one minute.</Text>
             </Pressable>
@@ -76,6 +78,14 @@ export default function Inbox() {
               label={`Review ${ready} ${ready === 1 ? "summary" : "summaries"}`}
               onPress={() => router.push("/review")}
               style={{ marginTop: space(4) }}
+            />
+          )}
+          {failed > 0 && (
+            <Button
+              label={`Retry ${failed} failed`}
+              kind="ghost"
+              onPress={retryFailed}
+              style={{ marginTop: space(3) }}
             />
           )}
           {busy > 0 && (
