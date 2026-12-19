@@ -1,8 +1,9 @@
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { askForNotifications } from "../../src/background";
 import { AUTO_RETRY_MINUTES, useStore } from "../../src/store";
 import { lift, space, useTheme } from "../../src/theme";
 import { PROVIDERS } from "../../src/providers";
@@ -15,6 +16,11 @@ export default function Inbox() {
   const { items, addLink, addFile, retry, retryFailed, remove, settings } = useStore();
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+
+  // Ask once, here, so the share screen never shows a system dialog.
+  useEffect(() => {
+    askForNotifications();
+  }, []);
 
   const inbox = items.filter((i) => i.status !== "saved");
   const ready = inbox.filter((i) => i.status === "ready").length;
@@ -127,7 +133,7 @@ export default function Inbox() {
           )}
           {busy > 0 && (
             <Text style={{ color: t.muted, marginTop: space(3), textAlign: "center" }}>
-              {busy} still summarizing. Keep the app open.
+              {busy} still summarizing. {Platform.OS === "android" ? "It keeps going if you leave the app." : "Keep the app open."}
             </Text>
           )}
           {inbox.length > 0 && (
@@ -174,7 +180,13 @@ function InboxRow({
           <SourceBadge item={item} />
         </View>
         {item.status === "processing" && <ActivityIndicator size="small" color={t.accent} />}
-        {item.status === "ready" && <Pill label="Ready" tone="ok" icon="checkmark-circle" />}
+        {item.status === "ready" && (
+          <Pill
+            label={item.tookMs ? `Ready in ${Math.max(1, Math.round(item.tookMs / 1000))} s` : "Ready"}
+            tone="ok"
+            icon="checkmark-circle"
+          />
+        )}
         {item.status === "pending" && <Pill label="Waiting" icon="time-outline" />}
         {item.status === "failed" && <Pill label="Failed" tone="danger" icon="alert-circle" />}
       </View>

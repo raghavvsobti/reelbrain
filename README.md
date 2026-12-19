@@ -43,6 +43,10 @@ The Notes tab lists every saved note in one table. Tap a column head to sort by 
 - Update: open a note and tap the pencil. Edit the title, summary, points, tags, link and folder.
 - Delete: open a note and tap the bin. Or long-press rows to select several, then move or delete them together.
 
+## Background work (Android)
+
+Android freezes a hidden app within seconds. While the queue has work, Reelbrain runs a foreground service with a small "Summarizing" notification, so summaries finish while you keep scrolling. A second notification tells you when they are ready. The code is in `app/modules/reelbrain-keep-alive` and `app/src/background.ts`.
+
 ## Instagram login
 
 Instagram hides most Reels from visitors without a login. In Settings, tap **Log in to Instagram** and sign in on Instagram's own page. Reelbrain then opens each Reel in a hidden in-app browser with your session and reads the video address from the page. Your password goes to Instagram only. The cookies stay in the phone's WebView.

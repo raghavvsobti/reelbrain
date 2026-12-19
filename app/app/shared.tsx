@@ -50,7 +50,7 @@ export default function Shared() {
       </Text>
       <Text style={{ color: t.muted, fontSize: 16, textAlign: "center", marginBottom: space(8) }}>
         {success
-          ? reason || `${queued} in your inbox. Keep scrolling.`
+          ? reason || `${queued} in your inbox. Keep scrolling. Reelbrain summarizes in the background.`
           : reason || "Share a YouTube or Instagram link."}
       </Text>
       <Button label="Open inbox" kind="ghost" onPress={openInbox} />

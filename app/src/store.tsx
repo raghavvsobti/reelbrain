@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
+import { clearDoneNotice, keepAlive, queueIdle } from "./background";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { importVideo, type VideoInput } from "./files";
 import { discardVideo, summarizeItem } from "./summarize";
@@ -119,12 +120,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const free = CONCURRENCY - running.current.size;
     for (const item of queue.slice(0, Math.max(0, free))) {
       running.current.add(item.id);
+      const startedAt = Date.now();
       patchItem(item.id, { status: "processing", error: undefined, retryAt: undefined });
       summarizeItem(item, settings, (progress) => patchItem(item.id, { progress }))
         .then((result) => {
           patchItem(item.id, {
             status: "ready",
             result,
+            tookMs: Date.now() - startedAt,
             progress: undefined,
             fileUri: undefined,
             autoRetries: undefined,
@@ -170,9 +173,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [data.items, pump]);
 
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (s) => s === "active" && pump());
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s !== "active") return;
+      clearDoneNotice();
+      pump();
+    });
     return () => sub.remove();
   }, [pump]);
+
+  // Android freezes a hidden app. While work is left, a background service keeps the queue running.
+  useEffect(() => {
+    if (!loaded) return;
+    const hasKey = !!data.settings.keys[data.settings.provider];
+    const active = data.items.filter((i) => i.status === "pending" || i.status === "processing").length;
+    const waiting = data.items.filter((i) => i.status === "failed" && i.retryAt !== undefined).length;
+    if (hasKey && active > 0) keepAlive(`Summarizing ${active} ${active === 1 ? "video" : "videos"}`);
+    else if (hasKey && waiting > 0) keepAlive(`Waiting to retry ${waiting} ${waiting === 1 ? "video" : "videos"}`);
+    else queueIdle(data.items.filter((i) => i.status === "ready").length);
+  }, [data.items, data.settings.keys, data.settings.provider, loaded]);
 
   const addLink = useCallback((text: string) => {
     let url = extractUrl(text);

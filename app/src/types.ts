@@ -30,6 +30,8 @@ export type Item = {
   /** What the app is doing right now, such as "Retry 1 of 3". */
   progress?: string;
   result?: Summary;
+  /** How long the last summary took, for the "Took 12 s" line. */
+  tookMs?: number;
   folderId?: string;
   savedAt?: number;
 };
