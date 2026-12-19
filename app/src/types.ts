@@ -4,9 +4,17 @@ export type Summary = {
   keyPoints: string[];
   actionItems: string[];
   tags: string[];
+  /** The one line to remember. Notes made before 1.3 have none. */
+  takeaway?: string;
+  /** Everything else worth keeping, grouped: ingredients, steps, numbers, a routine. */
+  sections?: NoteSection[];
+  /** Products, tools, people, books, apps and sites named in the video. */
+  mentions?: string[];
   /** "caption" means Instagram hid the video and only the caption was summarized. */
   source: "video" | "caption";
 };
+
+export type NoteSection = { heading: string; items: string[] };
 
 export type ItemStatus = "pending" | "processing" | "ready" | "failed" | "saved";
 

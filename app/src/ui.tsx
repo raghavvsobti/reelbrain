@@ -213,65 +213,175 @@ export function Empty({ title, body }: { title: string; body: string }) {
   );
 }
 
+const SECTION_ICONS: [RegExp, IconName][] = [
+  [/ingredient|grocer|shopping|food|meal/i, "basket-outline"],
+  [/step|how|method|routine|workout|exercise|process|instruction|plan/i, "list-outline"],
+  [/number|stat|price|cost|budget|money|figure|data/i, "stats-chart-outline"],
+  [/mistake|avoid|warning|risk|don.t|caution/i, "warning-outline"],
+  [/tool|setting|gear|equipment|setup|app/i, "construct-outline"],
+  [/example|case|story/i, "chatbubble-ellipses-outline"],
+  [/tip|hack|trick/i, "bulb-outline"],
+];
+const ORDERED = /step|how|method|routine|process|instruction|order|plan/i;
+
+function sectionIcon(heading: string): IconName {
+  return SECTION_ICONS.find(([re]) => re.test(heading))?.[1] ?? "document-text-outline";
+}
+
+/** A full note: takeaway, summary, key points, detail sections, actions and mentions. */
 export function SummaryView({ summary, url }: { summary: Summary; url: string }) {
   const t = useTheme();
+  const sections = summary.sections ?? [];
+  const mentions = summary.mentions ?? [];
   return (
     <View>
       <Text style={[styles.h1, { color: t.text }]}>{summary.title}</Text>
       {summary.tags.length > 0 && (
-        <Text style={{ color: t.accent, marginBottom: space(3), fontWeight: "600" }}>
-          {summary.tags.map((x) => `#${x}`).join("  ")}
-        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space(1.5), marginBottom: space(4) }}>
+          {summary.tags.map((x) => (
+            <Pill key={x} label={`#${x}`} tone="accent" />
+          ))}
+        </View>
       )}
       {summary.source === "caption" && (
         <Text style={[styles.note, { color: t.muted, borderColor: t.border }]}>
           No video or speech was available, so this comes from the caption only.
         </Text>
       )}
+
+      {summary.takeaway ? (
+        <View
+          style={{
+            backgroundColor: t.soft,
+            borderRadius: radius.lg,
+            borderLeftWidth: 4,
+            borderLeftColor: t.accent,
+            padding: space(4),
+            marginBottom: space(4),
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space(1.5), marginBottom: space(1.5) }}>
+            <Icon name="bulb" size={15} color={t.accent} />
+            <Text style={[styles.label, { color: t.accent }]}>Takeaway</Text>
+          </View>
+          <Text style={{ color: t.text, fontSize: 18, lineHeight: 26, fontWeight: "700" }}>{summary.takeaway}</Text>
+        </View>
+      ) : null}
+
       {summary.summary ? <Text style={[styles.body, { color: t.text }]}>{summary.summary}</Text> : null}
 
       {summary.keyPoints.length > 0 && (
-        <Section title="Key points">
+        <Section title="Key points" icon="sparkles-outline">
           {summary.keyPoints.map((p, i) => (
-            <Row key={i} marker={`${i + 1}`} text={p} />
+            <Row key={i} number={i + 1} text={p} />
           ))}
         </Section>
       )}
 
+      {sections.map((x, n) => (
+        <Section key={n} title={x.heading} icon={sectionIcon(x.heading)} card>
+          {x.items.map((p, i) => (
+            <Row key={i} number={ORDERED.test(x.heading) ? i + 1 : undefined} text={p} last={i === x.items.length - 1} divided />
+          ))}
+        </Section>
+      ))}
+
       {summary.actionItems.length > 0 && (
-        <Section title="Do this">
+        <Section title="Do this" icon="checkmark-done-outline" card>
           {summary.actionItems.map((p, i) => (
-            <Row key={i} marker="→" text={p} />
+            <Row key={i} icon="square-outline" text={p} last={i === summary.actionItems.length - 1} divided />
+          ))}
+        </Section>
+      )}
+
+      {mentions.length > 0 && (
+        <Section title="Mentioned" icon="pricetags-outline">
+          {mentions.map((p, i) => (
+            <Row key={i} icon="pricetag-outline" text={p} />
           ))}
         </Section>
       )}
 
       {url ? (
-        <Pressable onPress={() => Linking.openURL(url)} style={{ marginTop: space(5) }}>
-          <Text style={{ color: t.muted, textDecorationLine: "underline" }} numberOfLines={1}>
-            Open original
-          </Text>
+        <Pressable
+          onPress={() => Linking.openURL(url)}
+          style={{ flexDirection: "row", alignItems: "center", gap: space(1.5), marginTop: space(7) }}
+        >
+          <Icon name="open-outline" size={16} color={t.accent} />
+          <Text style={{ color: t.accent, fontWeight: "700" }}>Open original video</Text>
         </Pressable>
       ) : null}
     </View>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, icon, card, children }: { title: string; icon: IconName; card?: boolean; children: ReactNode }) {
   const t = useTheme();
   return (
-    <View style={{ marginTop: space(6) }}>
-      <Text style={[styles.label, { color: t.muted }]}>{title}</Text>
-      {children}
+    <View style={{ marginTop: space(7) }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space(2.5), marginBottom: space(2) }}>
+        <View
+          style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: t.soft, alignItems: "center", justifyContent: "center" }}
+        >
+          <Icon name={icon} size={16} color={t.accent} />
+        </View>
+        <Text style={{ color: t.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.2, flex: 1 }}>{title}</Text>
+      </View>
+      {card ? (
+        <View
+          style={[
+            { backgroundColor: t.card, borderColor: t.border, borderWidth: 1, borderRadius: radius.lg, paddingHorizontal: space(4) },
+            lift(t),
+          ]}
+        >
+          {children}
+        </View>
+      ) : (
+        children
+      )}
     </View>
   );
 }
 
-function Row({ marker, text }: { marker: string; text: string }) {
+function Row({
+  number,
+  icon,
+  text,
+  divided,
+  last,
+}: {
+  number?: number;
+  icon?: IconName;
+  text: string;
+  divided?: boolean;
+  last?: boolean;
+}) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: "row", marginTop: space(3) }}>
-      <Text style={{ color: t.accent, fontWeight: "700", width: 24 }}>{marker}</Text>
+    <View
+      style={{
+        flexDirection: "row",
+        gap: space(3),
+        paddingVertical: space(divided ? 3 : 2),
+        borderBottomWidth: divided && !last ? StyleSheet.hairlineWidth : 0,
+        borderBottomColor: t.border,
+      }}
+    >
+      {number !== undefined ? (
+        <View
+          style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: t.soft, alignItems: "center", justifyContent: "center", marginTop: 1 }}
+        >
+          <Text style={{ color: t.accent, fontWeight: "800", fontSize: 12 }}>{number}</Text>
+        </View>
+      ) : icon ? (
+        <View style={{ width: 24, alignItems: "center", marginTop: 3 }}>
+          <Icon name={icon} size={18} color={t.accent} />
+        </View>
+      ) : (
+        <View style={{ width: 24, alignItems: "center", marginTop: 10 }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.accent }} />
+        </View>
+      )}
       <Text style={[styles.body, { color: t.text, flex: 1 }]}>{text}</Text>
     </View>
   );

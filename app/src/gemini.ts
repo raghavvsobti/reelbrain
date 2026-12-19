@@ -8,21 +8,30 @@ const SCHEMA = {
   type: "OBJECT",
   properties: {
     title: { type: "STRING" },
+    takeaway: { type: "STRING" },
     summary: { type: "STRING" },
     keyPoints: { type: "ARRAY", items: { type: "STRING" } },
+    sections: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { heading: { type: "STRING" }, items: { type: "ARRAY", items: { type: "STRING" } } },
+        required: ["heading", "items"],
+      },
+    },
     actionItems: { type: "ARRAY", items: { type: "STRING" } },
+    mentions: { type: "ARRAY", items: { type: "STRING" } },
     tags: { type: "ARRAY", items: { type: "STRING" } },
   },
-  required: ["title", "summary", "keyPoints", "actionItems", "tags"],
+  required: ["title", "takeaway", "summary", "keyPoints", "sections", "actionItems", "mentions", "tags"],
 };
 
 /**
- * Settings that make video calls much faster. Thinking is the slowest part of a summary,
- * and low media resolution sends about a quarter of the video tokens. Notes need neither.
+ * Thinking is the slowest part of a summary, so it is turned down.
+ * Video stays at normal resolution. Low resolution made on-screen text unreadable, and notes lost detail.
  */
 const FAST = {
   thinkingConfig: { thinkingLevel: "low" },
-  mediaResolution: "MEDIA_RESOLUTION_LOW",
 };
 
 /** Calls generateContent. Retries once without the speed settings if a model does not accept them. */
@@ -75,7 +84,7 @@ export async function geminiGenerate(
 
 const WATCH_PROMPT =
   "Write down everything spoken in this video, word for word, in its original language. " +
-  "Then add a section 'On screen:' with any important on-screen text and two or three sentences on what the video shows. " +
+  "Then add a section 'On screen:' with all text shown on screen, copied exactly, and a short description of what the video shows step by step. " +
   "Plain text only.";
 
 /** Has Gemini watch a video and write down what it hears and sees. Feeds providers with no hearing. */

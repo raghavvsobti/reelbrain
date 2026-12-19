@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from "react-native";
+import { sectionsToText, textToSections } from "../../src/prompt";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
 import { Button, Chip, Empty, styles } from "../../src/ui";
@@ -31,6 +32,9 @@ export default function EditNote() {
   const r = item?.result;
 
   const [title, setTitle] = useState(r?.title ?? "");
+  const [takeaway, setTakeaway] = useState(r?.takeaway ?? "");
+  const [details, setDetails] = useState(sectionsToText(r?.sections));
+  const [mentions, setMentions] = useState((r?.mentions ?? []).join("\n"));
   const [summary, setSummary] = useState(r?.summary ?? "");
   const [points, setPoints] = useState((r?.keyPoints ?? []).join("\n"));
   const [actions, setActions] = useState((r?.actionItems ?? []).join("\n"));
@@ -50,6 +54,9 @@ export default function EditNote() {
       result: {
         title: title.trim(),
         summary: summary.trim(),
+        takeaway: takeaway.trim() || undefined,
+        sections: textToSections(details),
+        mentions: lines(mentions),
         keyPoints: lines(points),
         actionItems: lines(actions),
         tags: tagList(tags),
@@ -91,14 +98,23 @@ export default function EditNote() {
         />
         {error ? <Text style={{ color: t.danger, marginTop: space(1.5) }}>{error}</Text> : null}
 
+        <Label text="Takeaway" hint="One line to remember. Optional" />
+        <TextInput value={takeaway} onChangeText={setTakeaway} multiline placeholder="The single most useful idea" placeholderTextColor={t.muted} style={field} />
+
         <Label text="Summary" />
         <TextInput value={summary} onChangeText={setSummary} multiline placeholder="Two or three sentences" placeholderTextColor={t.muted} style={area} />
 
         <Label text="Key points" hint="One per line" />
         <TextInput value={points} onChangeText={setPoints} multiline placeholder={"First point\nSecond point"} placeholderTextColor={t.muted} style={area} />
 
+        <Label text="Details" hint="Start a heading with #. One item per line" />
+        <TextInput value={details} onChangeText={setDetails} multiline placeholder={"# Ingredients\n2 eggs\n\n# Steps\nWhisk the eggs"} placeholderTextColor={t.muted} style={[...area, { minHeight: 140 }]} />
+
         <Label text="Do this" hint="One per line. Optional" />
         <TextInput value={actions} onChangeText={setActions} multiline placeholder="An action to take" placeholderTextColor={t.muted} style={[...area, { minHeight: 72 }]} />
+
+        <Label text="Mentioned" hint="Products, tools, people. One per line" />
+        <TextInput value={mentions} onChangeText={setMentions} multiline placeholder="A product or person named" placeholderTextColor={t.muted} style={[...area, { minHeight: 72 }]} />
 
         <Label text="Tags" hint="Split with commas" />
         <TextInput value={tags} onChangeText={setTags} autoCapitalize="none" placeholder="fitness, sleep" placeholderTextColor={t.muted} style={field} />

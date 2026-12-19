@@ -76,7 +76,7 @@ async function anthropicChat(
       // Lets the web build call Claude from the browser. The phone app ignores CORS.
       "anthropic-dangerous-direct-browser-access": "true",
     },
-    body: JSON.stringify({ model, max_tokens: 2000, system: PROMPT, messages: [{ role: "user", content }] }),
+    body: JSON.stringify({ model, max_tokens: 4000, system: PROMPT, messages: [{ role: "user", content }] }),
   });
   if (!res.ok) return failFromResponse(p.short, res, { model });
 

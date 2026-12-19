@@ -1,5 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, Share, Text, View } from "react-native";
+import { summaryToText } from "../../src/prompt";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
 import { Chip, Empty, IconButton, Pill, SourceBadge, SummaryView, confirmAction, formatDay, styles } from "../../src/ui";
@@ -16,17 +17,7 @@ export default function Note() {
   const link = item.kind === "file" ? "" : item.url;
   const folder = folders.find((f) => f.id === item.folderId);
 
-  const share = () =>
-    Share.share({
-      message: [
-        r.title,
-        "",
-        r.summary,
-        ...(r.keyPoints.length ? ["", ...r.keyPoints.map((p, i) => `${i + 1}. ${p}`)] : []),
-        ...(r.actionItems.length ? ["", "Do this:", ...r.actionItems.map((a) => `- ${a}`)] : []),
-        ...(link ? ["", link] : []),
-      ].join("\n"),
-    });
+  const share = () => Share.share({ message: summaryToText(r, link) });
 
   const del = () =>
     confirmAction("Delete this note?", "This cannot be undone.", "Delete", () => {

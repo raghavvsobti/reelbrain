@@ -40,7 +40,7 @@ export default function Notes() {
       if (activeFilter !== ALL && activeFilter !== NONE && n.folderId !== activeFilter) return false;
       if (!q) return true;
       const r = n.result!;
-      return [r.title, r.summary, ...r.keyPoints, ...r.actionItems, ...r.tags, folderName_(n.folderId)]
+      return [r.title, r.takeaway ?? "", r.summary, ...r.keyPoints, ...r.actionItems, ...r.tags, ...(r.mentions ?? []), ...(r.sections ?? []).flatMap((x) => [x.heading, ...x.items]), folderName_(n.folderId)]
         .join(" ")
         .toLowerCase()
         .includes(q);

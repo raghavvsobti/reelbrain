@@ -1,18 +1,73 @@
 import { ApiError, SummarizeError } from "./retry";
-import type { Summary } from "./types";
+import type { NoteSection, Summary } from "./types";
 
-export const PROMPT = `You turn short videos into study notes.
-Read or watch the content and return JSON with:
-- title: a clear title, max 8 words
-- summary: 2 to 4 sentences on what the video teaches
-- keyPoints: 3 to 8 specific points, each one sentence, with numbers, names and steps kept
-- actionItems: 0 to 5 things the viewer should do, each starting with a verb
+export const PROMPT = `You turn short videos into complete notes, so the viewer never has to watch the video again.
+Use everything available: the speech, the text shown on screen, what happens in the picture, and the caption.
+
+Return JSON with:
+- title: a clear, specific title, max 9 words
+- takeaway: the single most useful idea, one sentence
+- summary: 2 to 4 sentences on what the video covers and why it matters
+- keyPoints: 4 to 10 points. Each is one or two full sentences and explains the idea, with the reason or the example the video gives. Not a headline.
+- sections: 0 to 5 groups holding the full detail. Each has a short heading and a list of items. Pick headings that fit the video, for example "Ingredients", "Steps", "The routine", "Numbers to know", "Settings", "Mistakes to avoid", "Examples", "Prices". Write steps in order, one per item.
+- actionItems: 0 to 6 things the viewer should do, each starting with a verb and specific
+- mentions: every product, tool, app, website, book, person, place or brand named, each with a few words on what it is. Empty list if none.
 - tags: 1 to 4 lowercase topic tags
-Write in English. Use plain words. If the content has no real lesson, say so in the summary.
+
+Rules:
+- Be complete. Keep every number, quantity, time, price, dose, measurement, name and step exactly as given. Never shorten a list. If the video lists 7 exercises, write all 7 with their sets and reps.
+- Copy text shown on screen when it carries information.
+- Do not repeat the same fact in two places. Detail goes in sections. Ideas go in keyPoints.
+- Do not invent anything. If a detail is unclear, leave it out.
+- Write in English. Use plain words. If the content has no real lesson, say so in the summary.
 Return only the JSON object.`;
 
 function arr(v: unknown): string[] {
   return Array.isArray(v) ? v.map(String).filter(Boolean) : [];
+}
+
+/** Accepts [{heading, items}] and tolerates the shapes models drift into. */
+function sectionList(v: unknown): NoteSection[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x) => {
+      const o = (x ?? {}) as Record<string, unknown>;
+      const raw = o.items ?? o.points ?? o.list ?? o.content;
+      const items = Array.isArray(raw) ? arr(raw) : raw ? [String(raw)] : [];
+      return { heading: String(o.heading ?? o.title ?? o.name ?? "Details").trim(), items };
+    })
+    .filter((x) => x.items.length > 0);
+}
+
+/** Sections as editable text: "# Heading" lines, then one item per line. */
+export function sectionsToText(sections: NoteSection[] = []): string {
+  return sections.map((x) => [`# ${x.heading}`, ...x.items].join("\n")).join("\n\n");
+}
+
+export function textToSections(text: string): NoteSection[] {
+  const out: NoteSection[] = [];
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    if (line.startsWith("#")) out.push({ heading: line.replace(/^#+\s*/, "") || "Details", items: [] });
+    else {
+      if (!out.length) out.push({ heading: "Details", items: [] });
+      out[out.length - 1].items.push(line.replace(/^(?:[-•*]|\d+[.)])\s+/, ""));
+    }
+  }
+  return out.filter((x) => x.items.length > 0);
+}
+
+/** A note as plain text, for sharing. */
+export function summaryToText(r: Summary, link?: string): string {
+  return [
+    r.title,
+    ...(r.takeaway ? ["", r.takeaway] : []),
+    ...(r.summary ? ["", r.summary] : []),
+    ...(r.keyPoints.length ? ["", "Key points:", ...r.keyPoints.map((p, i) => `${i + 1}. ${p}`)] : []),
+    ...(r.sections ?? []).flatMap((x) => ["", `${x.heading}:`, ...x.items.map((p) => `- ${p}`)]),
+    ...(r.actionItems.length ? ["", "Do this:", ...r.actionItems.map((a) => `- ${a}`)] : []),
+    ...(r.mentions?.length ? ["", "Mentioned:", ...r.mentions.map((m) => `- ${m}`)] : []),
+    ...(link ? ["", link] : []),
+  ].join("\n");
 }
 
 /** Reads the model's JSON, even when it wraps it in text or code fences. */
@@ -33,6 +88,9 @@ export function parseSummary(raw: string, source: Summary["source"] = "video"): 
     keyPoints: arr(p.keyPoints),
     actionItems: arr(p.actionItems),
     tags: arr(p.tags),
+    takeaway: p.takeaway ? String(p.takeaway) : undefined,
+    sections: sectionList(p.sections),
+    mentions: arr(p.mentions),
     source,
   };
 }
