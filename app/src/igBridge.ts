@@ -4,6 +4,7 @@
 export type WebViewReel = {
   videoUrl?: string;
   caption?: string;
+  comments?: { text: string; likes?: number; byCreator?: boolean }[];
   /** Instagram showed its login page in place of the Reel. */
   loginWall?: boolean;
   /** The WebView holds an Instagram session cookie. */
@@ -47,11 +48,38 @@ export function reelFinderScript(code: string, mediaId: string): string {
   var CODE = ${JSON.stringify(code)}, MEDIA_ID = ${JSON.stringify(mediaId)};
   var done = false, started = Date.now(), askedApi = false;
   function loggedIn() { return /(^|;\\s*)ds_user_id=\\d+/.test(document.cookie); }
+  function post(o) {
+    o.loggedIn = loggedIn();
+    window.ReactNativeWebView.postMessage(JSON.stringify(o));
+  }
+  function withTimeout(p, ms) {
+    return Promise.race([p, new Promise(function (r) { setTimeout(function () { r(null); }, ms); })]);
+  }
+  function api(path) {
+    return fetch(path, { headers: { "X-IG-App-ID": "936619743392459" }, credentials: "include" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+  // When logged in, add the full caption and the top comments. Gives up after 7 seconds.
   function send(o) {
     if (done) return;
     done = true;
-    o.loggedIn = loggedIn();
-    window.ReactNativeWebView.postMessage(JSON.stringify(o));
+    if (!loggedIn()) return post(o);
+    withTimeout(Promise.all([
+      o.fullCaption ? Promise.resolve(null) : api("/api/v1/media/" + MEDIA_ID + "/info/"),
+      api("/api/v1/media/" + MEDIA_ID + "/comments/?can_support_threading=true&permalink_enabled=false"),
+    ]), 7000).then(function (res) {
+      var info = res && res[0], cm = res && res[1];
+      var it = info && info.items && info.items[0];
+      if (it && it.caption && it.caption.text) o.caption = it.caption.text;
+      var owner = (it && it.user && it.user.username) || (cm && cm.caption && cm.caption.user && cm.caption.user.username);
+      var list = (cm && cm.comments) || [];
+      o.comments = list.slice(0, 60).map(function (c) {
+        return { text: String(c.text || ""), likes: c.comment_like_count || 0, byCreator: !!owner && c.user && c.user.username === owner };
+      });
+      delete o.fullCaption;
+      post(o);
+    }).catch(function () { post(o); });
   }
   function unesc(s) {
     try { return JSON.parse('"' + s + '"'); } catch (e) { return s.replace(/\\\\u0026/g, "&").replace(/\\\\\\//g, "/"); }
@@ -92,7 +120,7 @@ export function reelFinderScript(code: string, mediaId: string): string {
         var vs = (it && it.video_versions) || [];
         if (!vs.length) return;
         var small = vs.slice().sort(function (a, b) { return (a.width || 0) * (a.height || 0) - (b.width || 0) * (b.height || 0); })[0];
-        send({ videoUrl: small.url, caption: (it.caption && it.caption.text) || caption() });
+        send({ videoUrl: small.url, caption: (it.caption && it.caption.text) || caption(), fullCaption: !!(it.caption && it.caption.text) });
       })
       .catch(function () {});
   }

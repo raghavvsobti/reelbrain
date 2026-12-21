@@ -3,6 +3,8 @@ import { discardVideo, readVideo, readVideoBase64, videoSize } from "./files";
 import { geminiGenerate, geminiUploadFile, geminiWatch } from "./gemini";
 import { MAX_AUDIO_BYTES, chatSummary, transcribeAudio } from "./llm";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
+import { contextText, fetchYoutubeContext } from "./context";
+import type { InstagramMedia } from "./instagram";
 import { detectPlatform, youtubeWatchUrl } from "./links";
 import { PROVIDERS, PROVIDER_IDS, type ProviderInfo } from "./providers";
 import { ApiError, OFFLINE_MESSAGE, SummarizeError, describeFailure, isNetworkError, isRetryable, withRetry } from "./retry";
@@ -87,6 +89,11 @@ async function runWithFallback(
   );
 }
 
+/** The Reel's caption and top comments as one block for the model. */
+function igContext(media: InstagramMedia): string {
+  return contextText({ description: media.caption, comments: media.comments ?? [] }, "caption");
+}
+
 // ---------- Gemini: watches the video ----------
 
 async function viaGemini(url: string, key: string, model: string, onStatus: Status): Promise<Summary> {
@@ -95,8 +102,11 @@ async function viaGemini(url: string, key: string, model: string, onStatus: Stat
   if (detectPlatform(url) === "youtube") {
     const watch = youtubeWatchUrl(url);
     if (!watch) throw new SummarizeError("This YouTube link has no video ID.");
+    onStatus("Reading the description and comments…");
+    const extra = contextText(await fetchYoutubeContext(new URL(watch).searchParams.get("v") ?? ""));
+    const parts: object[] = [{ file_data: { file_uri: watch } }, ...(extra ? [{ text: extra }] : [])];
     onStatus("Sending the video to Gemini…");
-    return runWithFallback(p, model, (m) => geminiGenerate(key, m, [{ file_data: { file_uri: watch } }]), onStatus);
+    return runWithFallback(p, model, (m) => geminiGenerate(key, m, parts), onStatus);
   }
 
   onStatus("Fetching the Reel…");
@@ -114,7 +124,8 @@ async function viaGemini(url: string, key: string, model: string, onStatus: Stat
         reason = "This Reel is too long for the free tier (over 18 MB).";
       } else {
         parts = [{ inline_data: { mime_type: "video/mp4", data: toBase64(buf) } }];
-        if (media.caption) parts.push({ text: `Post caption: ${media.caption}` });
+        const extra = igContext(media);
+        if (extra) parts.push({ text: extra });
       }
     } catch (e) {
       reason = e instanceof Error ? e.message : "The Reel download failed.";
@@ -128,7 +139,7 @@ async function viaGemini(url: string, key: string, model: string, onStatus: Stat
   }
   if (media.caption) {
     onStatus("Using the caption…");
-    const text = `Only the caption of this Instagram post is available:\n${media.caption}`;
+    const text = `Only the caption and comments of this Instagram post are available.\n\n${igContext(media)}`;
     return runWithFallback(p, model, (m) => geminiGenerate(key, m, [{ text }], "caption"), onStatus);
   }
   throw new SummarizeError(reason || NO_MEDIA);
@@ -193,7 +204,8 @@ async function viaText(
     const id = watch ? new URL(watch).searchParams.get("v") : null;
     if (!id) throw new SummarizeError("This YouTube link has no video ID.");
 
-    onStatus("Getting the captions…");
+    onStatus("Getting the captions and comments…");
+    const extraP = fetchYoutubeContext(id);
     let t: Awaited<ReturnType<typeof fetchYoutubeTranscript>>;
     try {
       t = await withRetry(
@@ -208,7 +220,7 @@ async function viaText(
       onStatus("No captions. Gemini is watching the video…");
       return viaGemini(url, gKey, settings.models.gemini || PROVIDERS.gemini.defaultModel, onStatus);
     }
-    const content = [
+    let content = [
       t.title ? `Video title: ${t.title}` : "",
       t.author ? `Channel: ${t.author}` : "",
       "",
@@ -218,6 +230,8 @@ async function viaText(
     ]
       .filter((line, i) => line || i === 2)
       .join("\n");
+    const extra = contextText(await extraP);
+    if (extra) content += `\n\n${extra}`;
     onStatus(`Summarizing with ${p.short}…`);
     return runWithFallback(p, model, (m) => chatSummary(p, key, m, content), onStatus);
   }
@@ -241,13 +255,14 @@ async function viaText(
   words = words.trim();
 
   if (words.length >= 25) {
-    const content = [media.caption ? `Post caption: ${media.caption}\n` : "", "Spoken audio transcript:", words].join("\n");
+    const extra = igContext(media);
+    const content = ["Spoken audio transcript:", words, ...(extra ? ["", extra] : [])].join("\n");
     onStatus(`Summarizing with ${p.short}…`);
     return runWithFallback(p, model, (m) => chatSummary(p, key, m, content), onStatus);
   }
   if (media.caption) {
     onStatus("No speech found. Using the caption…");
-    const content = `Only the caption of this Instagram post is available:\n${media.caption}`;
+    const content = `Only the caption and comments of this Instagram post are available.\n\n${igContext(media)}`;
     return runWithFallback(p, model, (m) => chatSummary(p, key, m, content, "caption"), onStatus);
   }
   throw new SummarizeError(reason || "No speech or caption found in this Reel. Try Gemini. It watches the video.");

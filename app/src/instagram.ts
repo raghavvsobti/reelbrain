@@ -1,4 +1,5 @@
 import { Platform as RNPlatform } from "react-native";
+import type { PostComment } from "./context";
 import { fetchReelInWebView, hasInstagramWebView } from "./igBridge";
 import { instagramShortcode } from "./links";
 import { SummarizeError } from "./retry";
@@ -10,7 +11,7 @@ import { SummarizeError } from "./retry";
 export const UA =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 
-export type InstagramMedia = { videoUrl?: string; caption?: string };
+export type InstagramMedia = { videoUrl?: string; caption?: string; comments?: PostComment[] };
 
 /** Finds the video URL and caption for a Reel. Downloading is left to the caller. */
 export async function resolveInstagram(url: string): Promise<InstagramMedia> {
@@ -21,6 +22,7 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
 
   let videoUrl: string | undefined;
   let caption: string | undefined;
+  let comments: PostComment[] = [];
   const notes: string[] = [];
   let loggedIn = false;
 
@@ -29,8 +31,9 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
     try {
       const seen = await fetchReelInWebView(code, shortcodeToMediaId(code));
       loggedIn = !!seen.loggedIn;
-      if (seen.videoUrl) return { videoUrl: seen.videoUrl, caption: seen.caption };
+      if (seen.videoUrl) return { videoUrl: seen.videoUrl, caption: seen.caption, comments: seen.comments };
       caption = seen.caption;
+      comments = seen.comments ?? [];
       notes.push(seen.loginWall ? "login needed" : "no video found in the page");
     } catch (e) {
       notes.push(e instanceof Error ? e.message : "in-app view failed");
@@ -41,7 +44,8 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
   try {
     const media = await instagramGraphql(code);
     videoUrl = media.videoUrl;
-    caption = media.caption;
+    caption = caption ?? media.caption;
+    if (media.comments?.length) comments = media.comments;
   } catch (e) {
     notes.push(e instanceof Error ? e.message : "graphql failed");
   }
@@ -68,7 +72,7 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
     throw new SummarizeError("Instagram wants a login for this Reel. Open Settings and tap Log in to Instagram. Then tap Retry.");
   if (!videoUrl && !caption && notes.length)
     throw new SummarizeError(`Instagram blocked this post (${notes.join("; ")}). Tap Retry in a minute.`);
-  return { videoUrl, caption };
+  return { videoUrl, caption, comments };
 }
 
 const IG_APP_ID = "936619743392459";
@@ -86,7 +90,7 @@ export function shortcodeToMediaId(code: string): string {
 
 type IgVersion = { url: string; width?: number; height?: number };
 
-async function instagramGraphql(code: string): Promise<{ videoUrl?: string; caption?: string }> {
+async function instagramGraphql(code: string): Promise<InstagramMedia> {
   const mediaId = shortcodeToMediaId(code);
   const apiHeaders = {
     "User-Agent": UA,
@@ -147,7 +151,17 @@ async function instagramGraphql(code: string): Promise<{ videoUrl?: string; capt
   // Smallest file is plenty for Gemini and stays under the inline limit.
   const pick = [...versions].sort((a, b) => (a.width ?? 0) - (b.width ?? 0))[0];
   const caption: string | undefined = media.caption?.text || undefined;
-  return { videoUrl: pick?.url, caption };
+  // Logged-out answers sometimes carry a few preview comments.
+  const raw: any[] = media.preview_comments ?? media.comments ?? media.edge_media_to_parent_comment?.edges?.map((e: any) => e.node) ?? [];
+  const owner = media.owner?.username ?? media.user?.username;
+  const comments: PostComment[] = raw
+    .filter((c) => c?.text)
+    .map((c) => ({
+      text: String(c.text),
+      likes: Number(c.comment_like_count ?? c.edge_liked_by?.count ?? 0),
+      byCreator: !!owner && (c.user?.username ?? c.owner?.username) === owner,
+    }));
+  return { videoUrl: pick?.url, caption, comments };
 }
 
 function findVideoUrl(html: string): string | undefined {

@@ -214,6 +214,8 @@ export function Empty({ title, body }: { title: string; body: string }) {
 }
 
 const SECTION_ICONS: [RegExp, IconName][] = [
+  [/comment|viewer|question|q ?& ?a/i, "chatbubbles-outline"],
+  [/description|caption|link|resource/i, "link-outline"],
   [/ingredient|grocer|shopping|food|meal/i, "basket-outline"],
   [/step|how|method|routine|workout|exercise|process|instruction|plan/i, "list-outline"],
   [/number|stat|price|cost|budget|money|figure|data/i, "stats-chart-outline"],
@@ -382,8 +384,30 @@ function Row({
           <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.accent }} />
         </View>
       )}
-      <Text style={[styles.body, { color: t.text, flex: 1 }]}>{text}</Text>
+      <LinkedText text={text} style={[styles.body, { color: t.text, flex: 1 }]} />
     </View>
+  );
+}
+
+const URL_RE = /(https?:\/\/[^\s)]+[^\s).,;:!?'"])/g;
+
+/** Text with tappable web links. */
+function LinkedText({ text, style }: { text: string; style: object }) {
+  const t = useTheme();
+  const parts = text.split(URL_RE);
+  if (parts.length === 1) return <Text style={style}>{text}</Text>;
+  return (
+    <Text style={style}>
+      {parts.map((p, i) =>
+        i % 2 === 1 ? (
+          <Text key={i} style={{ color: t.accent, textDecorationLine: "underline" }} onPress={() => Linking.openURL(p)}>
+            {p}
+          </Text>
+        ) : (
+          p
+        ),
+      )}
+    </Text>
   );
 }
 

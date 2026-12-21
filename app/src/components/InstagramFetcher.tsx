@@ -11,7 +11,7 @@ import {
 
 type Job = { id: number; code: string; mediaId: string; resolve: (r: WebViewReel) => void };
 
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 35_000;
 
 /** A hidden browser that opens one Reel at a time and reports its video address. */
 export function InstagramFetcher() {
