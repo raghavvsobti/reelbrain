@@ -1,0 +1,28 @@
+// Twelve sample reels. The 3D wheel, the table and the app screenshots all read from this list.
+// art = which picture to draw on the front. bg/fg/hi = that picture's colors.
+export const REELS = [
+  { id: 'oats', art: 'jar', bg: '#FF6A2B', fg: '#FFF4EC', hi: '#5A1226', caption: 'Breakfast while you sleep', title: 'Overnight oats in one jar', folder: 'Cooking', from: 'Instagram', day: 22, tags: ['recipe', 'protein'],
+    take: 'Mix it at night. Breakfast is done before you wake up.', head: 'Ingredients', items: ['1/2 cup rolled oats', '3/4 cup milk', '1/2 cup Greek yogurt', '1 scoop protein powder', '1 tbsp chia seeds'] },
+  { id: 'squat', art: 'squat', bg: '#BFD9EA', fg: '#3A0D1B', hi: '#FF6A2B', caption: 'One cue. Deeper squat.', title: 'Fix your squat depth', folder: 'Fitness', from: 'YouTube', day: 21, tags: ['strength'],
+    take: 'Push the knees out and sit between the hips.', head: 'The routine', items: ['Goblet squat, 3 x 8', 'Pause 2 seconds at the bottom', 'Ankle rocks, 10 each side', 'Rest 90 seconds'] },
+  { id: 'budget', art: 'pie', bg: '#F3B7BE', fg: '#3A0D1B', hi: '#FF6A2B', caption: 'Where does it all go?', title: 'The 50/30/20 split', folder: 'Money', from: 'Instagram', day: 20, tags: ['budget'],
+    take: 'Move the 20% on payday, before you spend.', head: 'Numbers to know', items: ['50% for needs', '30% for wants', '20% for savings and debt'] },
+  { id: 'coffee', art: 'drip', bg: '#3E2A22', fg: '#F4E3D0', hi: '#FF8A4D', caption: '3 minutes to better coffee', title: 'Pour-over, 1 to 16', folder: 'Cooking', from: 'YouTube', day: 19, tags: ['coffee'],
+    take: 'Weigh both. 15 g of coffee needs 240 g of water.', head: 'Steps', items: ['Rinse the filter', 'Add 15 g, medium grind', 'Bloom with 45 g for 30 seconds', 'Pour to 240 g by 1:45', 'Done near 3:00'] },
+  { id: 'excel', art: 'grid', bg: '#1F4B45', fg: '#E4F1EA', hi: '#FFB08A', caption: 'Stop using your mouse', title: 'Three Excel shortcuts', folder: 'Work', from: 'Instagram', day: 18, tags: ['excel'],
+    take: 'Turn every range into a table first.', head: 'Shortcuts', items: ['Ctrl + T makes a table', 'Ctrl + Shift + L adds filters', 'Ctrl + ; types today\u2019s date'] },
+  { id: 'tokyo', art: 'sun', bg: '#F4F0EA', fg: '#3A0D1B', hi: '#E23B2E', caption: 'Tokyo in 3 days', title: 'Tokyo in three days', folder: 'Travel', from: 'Instagram', day: 16, tags: ['japan'],
+    take: 'Group stops by train line, not by fame.', head: 'The plan', items: ['Day 1: Asakusa, Ueno', 'Day 2: Meiji Shrine, Shibuya', 'Day 3: Tsukiji, Ginza'] },
+  { id: 'pothos', art: 'leaf', bg: '#D9E4C3', fg: '#23452E', hi: '#FF6A2B', caption: 'Free plants, forever', title: 'Grow a pothos from a cutting', folder: 'Home', from: 'YouTube', day: 15, tags: ['plants'],
+    take: 'Cut below a node. Roots grow from there.', head: 'Steps', items: ['Cut 1 cm below a node', 'Strip the lowest leaf', 'Stand it in water', 'Change the water weekly', 'Pot it once roots reach 5 cm'] },
+  { id: 'guitar', art: 'strings', bg: '#5A1226', fg: '#F6D9C6', hi: '#FFB08A', caption: '4 chords, a hundred songs', title: 'Four chords to learn first', folder: 'Music', from: 'YouTube', day: 13, tags: ['guitar'],
+    take: 'Drill the changes, not the chords.', head: 'The chords', items: ['G', 'D', 'Em', 'C', 'One minute per change, daily'] },
+  { id: 'light', art: 'horizon', bg: '#24395E', fg: '#FFD9B8', hi: '#FF8A4D', caption: 'Shoot at this hour', title: 'Portraits at golden hour', folder: 'Photo', from: 'Instagram', day: 12, tags: ['camera'],
+    take: 'Put the sun behind them and expose for the face.', head: 'Settings', items: ['f/2.8 or wider', '1/250 s or faster', 'White balance: cloudy', 'Start 45 minutes before sunset'] },
+  { id: 'sheet', art: 'fold', bg: '#E9E4F2', fg: '#3A0D1B', hi: '#8FB4D6', caption: 'Fold it flat. Really.', title: 'Fold a fitted sheet', folder: 'Home', from: 'Instagram', day: 10, tags: ['laundry'],
+    take: 'Tuck all four corners into one.', head: 'Steps', items: ['Hands in two corners', 'Fold one corner over the other', 'Repeat with the last two', 'Lay flat, fold in thirds'] },
+  { id: 'desk', art: 'stretch', bg: '#FFB08A', fg: '#5A1226', hi: '#FFF4EC', caption: '5 minutes at your desk', title: 'Desk stretch, five minutes', folder: 'Fitness', from: 'YouTube', day: 8, tags: ['mobility'],
+    take: 'Set it for 3 pm. Do it before you feel stiff.', head: 'The routine', items: ['Chin tucks, 10', 'Doorway chest, 30 s a side', 'Seated twist, 30 s a side', 'Hip flexor, 45 s a side'] },
+  { id: 'talk', art: 'wave', bg: '#CFE0E8', fg: '#24395E', hi: '#FF6A2B', caption: 'Talk slower. Land harder.', title: 'Speak slower on stage', folder: 'Work', from: 'Instagram', day: 6, tags: ['speaking'],
+    take: 'Pause for one breath after each main point.', head: 'Tips', items: ['One idea per slide', 'Mark pauses in your script', 'Record one run and time it'] },
+];

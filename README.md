@@ -135,3 +135,11 @@ app/
 
 - Google sign-in and cloud sync (Supabase) so the website and phone share notes
 - Website on Vercel
+
+## Website
+
+The marketing site is in `site/`. It is plain HTML and CSS with two scenes: the reel wheel (three.js, `src/wheel.js`) and the sample video (Skia through CanvasKit, `src/jar.js`). `src/data.js` holds the twelve sample reels.
+
+- Change a script: `cd site && npm install && npm run build`. The built files in `site/js` are committed, so hosting needs no build step.
+- Refresh the app screenshots: export the app for web, then run `node shots.cjs`.
+- Host it: point Vercel at this repo with `site` as the root directory and no framework.
