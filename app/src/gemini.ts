@@ -95,6 +95,14 @@ export async function geminiWatch(apiKey: string, model: string, part: object): 
   return text;
 }
 
+/** One plain text request, such as building a note page. */
+export async function geminiText(apiKey: string, model: string, system: string, content: string): Promise<string> {
+  const data = await generate(apiKey, model, [{ text: system }, { text: content }], { temperature: 0.8, maxOutputTokens: 16000 });
+  const text = replyText(data);
+  if (!text) throw new ApiError(502, "Gemini returned nothing.");
+  return text;
+}
+
 export type UploadedFile = { uri: string; mimeType: string };
 
 const UPLOAD = "https://generativelanguage.googleapis.com/upload/v1beta/files";

@@ -1,0 +1,53 @@
+import { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Linking, View } from "react-native";
+import { WebView } from "react-native-webview";
+import { loadPage, mayOpen, pageDocument } from "../page";
+import { useTheme } from "../theme";
+
+type Props = { id: string; version: number; links: string[]; onMissing?: () => void };
+
+/** Shows a note page. It runs apart from the app, with no internet and no way to leave. */
+export function PageView({ id, version, links, onMissing }: Props) {
+  const t = useTheme();
+  const [body, setBody] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    setBody(null);
+    loadPage(id).then((h) => on && (h ? setBody(h) : onMissing?.()));
+    return () => {
+      on = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, version]);
+  const html = useMemo(() => (body ? pageDocument(body) : null), [body]);
+
+  if (!html)
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: t.bg }}>
+        <ActivityIndicator color={t.accent} />
+      </View>
+    );
+  return (
+    <WebView
+      source={{ html }}
+      style={{ flex: 1, backgroundColor: t.bg }}
+      // Every address reaches our own check below. The default would hand unknown ones to the phone.
+      originWhitelist={["*"]}
+      onShouldStartLoadWithRequest={(r) => r.url === "about:blank" || r.url.startsWith("data:text/html")}
+      setSupportMultipleWindows={false}
+      // Never turn on incognito here. On Android it deletes the whole app's cookies, Instagram login included.
+      domStorageEnabled={false}
+      allowFileAccess={false}
+      thirdPartyCookiesEnabled={false}
+      textZoom={100}
+      onMessage={(e) => {
+        try {
+          const { open } = JSON.parse(e.nativeEvent.data);
+          if (mayOpen(open, links)) Linking.openURL(open);
+        } catch {
+          // Not one of our messages.
+        }
+      }}
+    />
+  );
+}

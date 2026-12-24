@@ -6,37 +6,50 @@ import type { Summary } from "./types";
 /** Whisper-style endpoints reject audio files above 25 MB. */
 export const MAX_AUDIO_BYTES = 24 * 1024 * 1024;
 
+type ChatOptions = { json?: boolean; maxTokens: number; temperature: number };
+
 /** Turns text into notes with any non-Gemini provider. */
-export function chatSummary(
+export async function chatSummary(
   p: ProviderInfo,
   apiKey: string,
   model: string,
   content: string,
   source: Summary["source"] = "video",
 ): Promise<Summary> {
-  return p.kind === "anthropic"
-    ? anthropicChat(p, apiKey, model, content, source)
-    : openaiChat(p, apiKey, model, content, source);
+  return parseSummary(await chatText(p, apiKey, model, PROMPT, content, { json: true, maxTokens: 4000, temperature: 0.3 }), source);
+}
+
+/** Sends one system prompt and one message. Returns the reply as text. */
+export function chatText(
+  p: ProviderInfo,
+  apiKey: string,
+  model: string,
+  system: string,
+  content: string,
+  o: ChatOptions,
+): Promise<string> {
+  return p.kind === "anthropic" ? anthropicChat(p, apiKey, model, system, content, o) : openaiChat(p, apiKey, model, system, content, o);
 }
 
 async function openaiChat(
   p: ProviderInfo,
   apiKey: string,
   model: string,
+  system: string,
   content: string,
-  source: Summary["source"],
-): Promise<Summary> {
+  o: ChatOptions,
+): Promise<string> {
   const base: Record<string, unknown> = {
     model,
     messages: [
-      { role: "system", content: PROMPT },
+      { role: "system", content: system },
       { role: "user", content },
     ],
   };
   const full = {
     ...base,
-    ...(p.sendTemperature ? { temperature: 0.3 } : {}),
-    ...(p.jsonMode ? { response_format: { type: "json_object" } } : {}),
+    ...(p.sendTemperature ? { temperature: o.temperature } : {}),
+    ...(o.json && p.jsonMode ? { response_format: { type: "json_object" } } : {}),
   };
   const send = (body: object) =>
     fetch(`${p.baseUrl}/chat/completions`, {
@@ -57,16 +70,17 @@ async function openaiChat(
   const data = await readJson(res, p.short);
   const text: string | undefined = data?.choices?.[0]?.message?.content;
   if (!text) throw new ApiError(502, `${p.short} returned nothing.`);
-  return parseSummary(text, source);
+  return text;
 }
 
 async function anthropicChat(
   p: ProviderInfo,
   apiKey: string,
   model: string,
+  system: string,
   content: string,
-  source: Summary["source"],
-): Promise<Summary> {
+  o: ChatOptions,
+): Promise<string> {
   const res = await fetch(`${p.baseUrl}/messages`, {
     method: "POST",
     headers: {
@@ -76,7 +90,7 @@ async function anthropicChat(
       // Lets the web build call Claude from the browser. The phone app ignores CORS.
       "anthropic-dangerous-direct-browser-access": "true",
     },
-    body: JSON.stringify({ model, max_tokens: 4000, system: PROMPT, messages: [{ role: "user", content }] }),
+    body: JSON.stringify({ model, max_tokens: o.maxTokens, system, messages: [{ role: "user", content }] }),
   });
   if (!res.ok) return failFromResponse(p.short, res, { model });
 
@@ -86,7 +100,7 @@ async function anthropicChat(
     .map((b: { text: string }) => b.text)
     .join("");
   if (!text) throw new ApiError(502, `${p.short} returned nothing.`);
-  return parseSummary(text, source);
+  return text;
 }
 
 /** Sends a video or audio file to a provider's speech-to-text and returns the words spoken. */

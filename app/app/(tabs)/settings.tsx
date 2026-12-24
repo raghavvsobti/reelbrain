@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { PROVIDERS, PROVIDER_IDS, listModels, pickModel } from "../../src/providers";
 import { useStore } from "../../src/store";
+import { pageMaker } from "../../src/summarize";
 import { space, useTheme } from "../../src/theme";
 import type { ProviderId, Settings as SettingsData } from "../../src/types";
 import { Button, Chip, styles } from "../../src/ui";
@@ -169,6 +170,32 @@ export default function Settings() {
       </View>
 
       <Button label={saved ? "Saved ✓" : "Save"} onPress={save} />
+
+      <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
+        <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Fun pages</Text>
+        <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(3) }}>
+          The AI turns each note into a colorful page a 10 year old understands. It uses one extra AI request per note.
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          <Chip label="For every note" active={settings.pages !== false} onPress={() => updateSettings({ pages: true })} />
+          <Chip label="Only when I ask" active={settings.pages === false} onPress={() => updateSettings({ pages: false })} />
+        </View>
+        {PROVIDER_IDS.some((id) => id !== settings.provider && settings.keys[id]) && (
+          <>
+            <Text style={{ color: t.text, fontWeight: "700", marginTop: space(2), marginBottom: space(2) }}>Who draws them</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+              {PROVIDER_IDS.filter((id) => settings.keys[id]).map((id) => (
+                <Chip
+                  key={id}
+                  label={PROVIDERS[id].short}
+                  active={pageMaker(settings).id === id}
+                  onPress={() => updateSettings({ pageProvider: id === settings.provider ? undefined : id })}
+                />
+              ))}
+            </View>
+          </>
+        )}
+      </View>
 
       {Platform.OS !== "web" && (
         <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>

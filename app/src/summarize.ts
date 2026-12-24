@@ -1,7 +1,9 @@
 import { Platform } from "react-native";
 import { discardVideo, readVideo, readVideoBase64, videoSize } from "./files";
-import { geminiGenerate, geminiUploadFile, geminiWatch } from "./gemini";
-import { MAX_AUDIO_BYTES, chatSummary, transcribeAudio } from "./llm";
+import { geminiGenerate, geminiText, geminiUploadFile, geminiWatch } from "./gemini";
+import { MAX_AUDIO_BYTES, chatSummary, chatText, transcribeAudio } from "./llm";
+import { PAGE_PROMPT, cleanPage, pageInput } from "./page";
+import { summaryToText } from "./prompt";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
 import { contextText, fetchYoutubeContext } from "./context";
 import type { InstagramMedia } from "./instagram";
@@ -61,12 +63,12 @@ export async function summarizeItem(
  * Calls the model with retries. When the chosen model stays busy, moves to the
  * provider's fallback model and retries there.
  */
-async function runWithFallback(
+async function runWithFallback<T>(
   provider: ProviderInfo,
   chosen: string,
-  call: (model: string) => Promise<Summary>,
+  call: (model: string) => Promise<T>,
   onStatus: Status,
-): Promise<Summary> {
+): Promise<T> {
   const models = [chosen, ...provider.fallbackModels.filter((m) => m !== chosen)];
   let last: unknown;
   for (let i = 0; i < models.length; i++) {
@@ -86,6 +88,31 @@ async function runWithFallback(
   throw new SummarizeError(
     `${provider.short} is overloaded (${describeFailure(last)}). Tried ${models.join(" and ")}. Tap Retry later, or switch provider in Settings.`,
     true,
+  );
+}
+
+/** The AI that builds note pages: the chosen one if it has a key, else the one that writes the notes. */
+export function pageMaker(settings: Settings): ProviderInfo {
+  const id = settings.pageProvider;
+  return PROVIDERS[id && settings.keys[id] ? id : settings.provider];
+}
+
+/** Has the AI turn a finished note into a colorful page. Works from the note's text, so it never needs the video. */
+export async function buildPage(note: Summary, url: string, settings: Settings): Promise<string> {
+  const p = pageMaker(settings);
+  const key = settings.keys[p.id];
+  if (!key) throw new SummarizeError(`Add your ${p.short} key in Settings first.`);
+  const input = pageInput(summaryToText(note, url));
+  return runWithFallback(
+    p,
+    settings.models[p.id] || p.defaultModel,
+    async (m) =>
+      cleanPage(
+        p.kind === "gemini"
+          ? await geminiText(key, m, PAGE_PROMPT, input)
+          : await chatText(p, key, m, PAGE_PROMPT, input, { maxTokens: 12000, temperature: 0.8 }),
+      ),
+    () => {},
   );
 }
 

@@ -43,6 +43,14 @@ The Notes tab lists every saved note in one table. Tap a column head to sort by 
 - Update: open a note and tap the pencil. Edit the title, summary, points, tags, link and folder.
 - Delete: open a note and tap the bin. Or long-press rows to select several, then move or delete them together.
 
+## Fun pages
+
+After each note, the AI builds a colorful web page from it: a drawn picture, simple words for a 10 year old, checklists, flip cards, timers and a quiz. Pages are made one at a time, and the plain note stays readable the whole time. Settings has a switch for this, and a choice of which AI draws when you have several keys. It costs one extra AI request per note.
+
+- `app/src/page.ts` holds the instructions for the AI and the cleanup.
+- `app/src/pageKit.ts` holds the colors, parts and tap behavior.
+- `app/src/components/PageView.tsx` shows the page. Pages have no internet access, run only our script, and open only links that were in the note.
+
 ## Background work (Android)
 
 Android freezes a hidden app within seconds. While the queue has work, Reelbrain runs a foreground service with a small "Summarizing" notification, so summaries finish while you keep scrolling. A second notification tells you when they are ready. The code is in `app/modules/reelbrain-keep-alive` and `app/src/background.ts`.

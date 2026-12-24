@@ -42,6 +42,11 @@ export type Item = {
   tookMs?: number;
   folderId?: string;
   savedAt?: number;
+  /** The page the AI builds from the note. The page itself is stored under its own key. */
+  page?: "queued" | "building" | "ready" | "failed";
+  /** Goes up with every new page, so open screens reload it. */
+  pageVersion?: number;
+  pageError?: string;
 };
 
 export type Folder = { id: string; name: string; createdAt: number };
@@ -54,4 +59,8 @@ export type Settings = {
   models: Record<ProviderId, string>;
   /** True after the user logs in to Instagram inside the app. The cookies stay in the phone's WebView. */
   instagramLoggedIn?: boolean;
+  /** Build a page for every new note. On unless turned off. */
+  pages?: boolean;
+  /** Which AI builds the pages. Missing means the one that writes the notes. */
+  pageProvider?: ProviderId;
 };
