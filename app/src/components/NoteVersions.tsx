@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pageLinks } from "../page";
@@ -30,7 +30,7 @@ export function NoteVersions({ item, children }: { item: Item; children: ReactNo
   const nameOf = (k: string) => findStyle(settings, k)?.name ?? pages[k].name;
 
   // Keep the open version in sight in the row.
-  const row = useRef<ScrollView>(null);
+  const row = useRef<ComponentRef<typeof ScrollView>>(null);
   const spots = useRef<Record<string, number>>({});
   const show = (k: string) => row.current?.scrollTo({ x: Math.max(0, (spots.current[k] ?? 0) - space(4)), animated: true });
   useEffect(() => show(id), [id]);
