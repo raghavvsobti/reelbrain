@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reelbrain</title>
-<meta name="claude:search" content="One-page website for Reelbrain, a free Android app that turns Instagram Reels and YouTube Shorts into searchable notes. Visitors flip videos on a 3D wheel to see the note on the back, scrub a sample cooking reel drawn with Skia, search twelve sample notes and download the app. Oxblood, pale mist and tangerine with tall condensed type.">
+<meta name="claude:search" content="One-page website for Reelbrain, a free Android app that turns Instagram Reels and YouTube Shorts into searchable notes. Visitors flip videos on a 3D wheel to see the note on the back, scrub a sample cooking reel drawn with Skia, compare five versions of one note, search twelve sample notes and download the app. Oxblood, pale mist and tangerine with tall condensed type.">
 <meta name="description" content="Share a Reel or a Short. Reelbrain watches it and writes the recipe, the steps or the numbers into a note you search later. Free on Android.">
 <meta property="og:title" content="Reelbrain. Reels go in. Notes come out.">
 <meta property="og:description" content="Share a Reel or a Short. Get a note with the recipe, the steps or the numbers. Free on Android.">
@@ -23,7 +23,7 @@
 <header class="bar">
   <a class="brand" href="#top"><img src="img/logo.svg" alt="" width="34" height="34">Reelbrain</a>
   <nav aria-label="Page">
-    <a href="#try">Watch one</a><a href="#note">The note</a><a href="#search">Search</a><a href="#brains">AI choices</a><a href="#questions">Questions</a>
+    <a href="#try">Watch one</a><a href="#note">The note</a><a href="#versions">Versions</a><a href="#search">Search</a><a href="#brains">AI choices</a><a href="#questions">Questions</a>
   </nav>
   <a class="btn small" data-apk href="https://github.com/raghavvsobti/reelbrain/releases/download/latest/reelbrain.apk">Download</a>
 </header>
@@ -84,14 +84,29 @@
       <h2>Read the note. Skip the rewatch.</h2>
       <p class="lead">Pick a part to see it on the phone.</p>
       <div class="parts" id="parts">
-        <button aria-pressed="true" data-y="60"><b>Takeaway</b><span>The one line to remember, at the top.</span></button>
-        <button aria-pressed="false" data-y="350"><b>Key points</b><span>Each idea with the reason the video gives.</span></button>
-        <button aria-pressed="false" data-y="640"><b>Ingredients, steps, numbers</b><span>Headings fit the video. A workout gets sets and reps.</span></button>
-        <button aria-pressed="false" data-y="1050"><b>From the comments</b><span>Fixes and answers people left under the video. Jokes stay out.</span></button>
-        <button aria-pressed="false" data-y="1050"><b>Do this, and what it mentioned</b><span>A checklist, plus the products, apps and people it named.</span></button>
+        <button aria-pressed="true" data-y="80"><b>Takeaway</b><span>The one line to remember, at the top.</span></button>
+        <button aria-pressed="false" data-y="406"><b>Key points</b><span>Each idea with the reason the video gives.</span></button>
+        <button aria-pressed="false" data-y="696"><b>Ingredients, steps, numbers</b><span>Headings fit the video. A workout gets sets and reps.</span></button>
+        <button aria-pressed="false" data-y="1106"><b>From the comments</b><span>Fixes and answers people left under the video. Jokes stay out.</span></button>
+        <button aria-pressed="false" data-y="1106"><b>Do this, and what it mentioned</b><span>A checklist, plus the products, apps and people it named.</span></button>
       </div>
     </div>
     <div class="phone long"><img id="notepic" src="img/note.webp" width="780" height="3700" loading="lazy" alt="A finished note in the app: takeaway, key points, ingredients, steps and tips from the comments"></div>
+  </div>
+</section>
+
+<section class="versions" id="versions">
+  <div class="wrap">
+    <header><h2>One reel.<br>Five ways to read it.</h2>
+    <p>The AI builds each version as its own little page, with pictures, timers and quizzes where they help. Pick one and see the prompt that made it.</p></header>
+    <div class="ways" id="ways"></div>
+    <div class="phone"><img id="waypic" src="img/v-kid.webp" width="780" height="1600" loading="lazy" alt="The fun page version of a note in the app"></div>
+    <div class="prompt">
+      <h3>The prompt is yours</h3>
+      <p id="wayprompt"></p>
+      <ul><li><b>Rewrite it.</b> Every style opens in an editor, and a reset is one tap away.</li><li><b>Let AI improve it.</b> Say what you want more of. It rewrites the prompt.</li><li><b>Make your own.</b> "Weekend cook" or "Notes for my dad" work too.</li><li><b>Change a page.</b> Ask for shorter, simpler or a quiz.</li></ul>
+      <p class="fine">Real app screens with sample pages. The AI draws yours new each time.</p>
+    </div>
   </div>
 </section>
 
@@ -109,7 +124,7 @@
 <section class="brains" id="brains">
   <div class="wrap">
     <header><h2>Bring your own brain.</h2>
-    <p>Reelbrain has no server and no subscription. You paste an AI key once, and your phone talks to that service straight. Four of the six have a free tier.</p></header>
+    <p>Reelbrain has no server and no subscription. You paste an AI key once, and your phone talks to that service straight. Four of the six have a free tier. Saved two keys? Let one watch the video and the other build the pages.</p></header>
     <dl>
       <div><dt>Gemini</dt><dd>Free tier</dd><dd>Watches the video itself. Start here.</dd></div>
       <div><dt>Groq</dt><dd>Free tier</dd><dd>Reads captions and listens to the audio.</dd></div>
@@ -125,7 +140,7 @@
   <div class="wrap">
     <h2>Straight answers.</h2>
     <div>
-      <details open><summary>Is it free?</summary><p>The app is free and the code is public. You bring an AI key. Gemini, Groq, OpenRouter and Mistral have free tiers with daily limits. ChatGPT and Claude charge you for what you use.</p></details>
+      <details open><summary>Is it free?</summary><p>The app is free and the code is public. You bring an AI key. Gemini, Groq, OpenRouter and Mistral have free tiers with daily limits. A note takes one AI request, and each extra version takes one more. ChatGPT and Claude charge you for what you use.</p></details>
       <details><summary>Does it work with Instagram?</summary><p>Yes, once you log in to Instagram inside the app, on Instagram's own page. Your password goes to Instagram only. Instagram's rules forbid automated access, so use a spare account if you worry about yours. Or save the Reel and share the video file.</p></details>
       <details><summary>Where do my notes live?</summary><p>On your phone. Reelbrain runs no server and needs no account. The video goes to the AI service you picked, under their terms. On Gemini's free tier, Google uses what you send to improve its products.</p></details>
       <details><summary>Will the notes be right?</summary><p>Often, not always. AI mishears things. Check doses, money and anything you plan to act on against the video. Every note links back to it, and you edit any line.</p></details>

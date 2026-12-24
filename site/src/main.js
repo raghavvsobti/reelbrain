@@ -1,4 +1,6 @@
 import { REELS, back, front } from './art.js';
+// The same starting prompts the app ships with.
+import { DEFAULT_STYLES } from '../../app/src/styles.ts';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -69,6 +71,18 @@ $('#parts').onclick = e => {
   const pic = $('#notepic'), box = pic.parentElement, k = pic.clientWidth / 390;
   pic.style.transform = `translateY(${-Math.min(b.dataset.y * k, pic.clientHeight - box.clientHeight)}px)`;
 };
+
+/* ---------- Versions ---------- */
+const ways = $('#ways'), wayPic = $('#waypic');
+ways.innerHTML = DEFAULT_STYLES.map(s => `<button data-id="${s.id}"><b>${s.name}</b><span>${s.about}</span></button>`).join('');
+function way(id) {
+  const s = DEFAULT_STYLES.find(x => x.id === id);
+  [...ways.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
+  wayPic.src = `img/v-${id}.webp`; wayPic.alt = `The ${s.name} version of a note in the app`; $('#wayprompt').textContent = s.prompt;
+}
+ways.onclick = e => { const b = e.target.closest('button'); if (b) { way(b.dataset.id); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); } };
+near($('#versions'), on => { if (on) DEFAULT_STYLES.forEach(s => { new Image().src = `img/v-${s.id}.webp`; }); }, '600px');
+way('kid');
 
 /* ---------- Search ---------- */
 const rows = $('#rows'), q = $('#q'), folders = $('#folders'); let folder = 'All', sort = ['day', -1];
