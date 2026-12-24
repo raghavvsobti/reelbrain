@@ -30,8 +30,8 @@ button, input { font: inherit; color: inherit; }
 .bar.on { background: var(--oxblood); }
 .brand { display: flex; align-items: center; gap: 11px; font-weight: 660; font-size: 1.25rem; letter-spacing: -.02em; text-decoration: none; }
 .bar nav { margin-left: auto; display: flex; gap: 28px; font-size: 1rem; }
-.bar nav a { text-decoration: none; padding: 10px 0; } .bar nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
-@media (max-width: 900px) { .bar nav { display: none; } .bar .btn { margin-left: auto; } }
+.bar nav a { text-decoration: none; padding: 10px 0; white-space: nowrap; } .bar nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
+@media (max-width: 1080px) { .bar nav { display: none; } .bar .btn { margin-left: auto; } }
 
 .hero { height: 330vh; height: 330svh; color: #fff; }
 .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: radial-gradient(90% 80% at 70% 45%, #6b1a30 0, #4a1122 42%, var(--oxblood) 78%); }
@@ -41,7 +41,7 @@ button, input { font: inherit; color: inherit; }
 .copy { position: absolute; z-index: 1; left: max(var(--gut), calc((100vw - 1320px) / 2 + var(--gut))); bottom: clamp(40px, 9vh, 100px); width: min(47vw, 700px); pointer-events: none; }
 .copy a, .copy button { pointer-events: auto; }
 .copy p { margin-top: 26px; max-width: 30em; font-size: clamp(1.06rem, 1.35vw, 1.3rem); color: #f6dfe1; }
-.aside { color: #f6dfe1; }
+.aside { color: #f6dfe1; padding: 10px 0; text-underline-offset: 5px; }
 .two { visibility: hidden; opacity: 0; }
 .two h2 { font-size: clamp(3.4rem, min(7.6vw, 15vh), 7.6rem); }
 .hint { position: absolute; z-index: 1; right: var(--gut); bottom: 24px; padding: 9px 16px; border-radius: 10px; background: var(--oxblood); font-size: .95rem; color: #f6dfe1; pointer-events: none; }
@@ -60,6 +60,12 @@ button, input { font: inherit; color: inherit; }
 .wheel.flat .card { position: relative; height: 70vh; aspect-ratio: 9/16; transform-style: preserve-3d; transition: transform .8s; }
 .wheel.flat .card canvas { position: absolute; inset: 0; border-radius: 26px; backface-visibility: hidden; }
 .wheel.flat .card canvas + canvas, .wheel.flat .card.back { transform: rotateY(180deg); }
+
+.film { background: var(--rose); }
+.film header { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.2fr); gap: 24px clamp(28px, 5vw, 80px); align-items: end; margin-bottom: 44px; }
+.film video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; border-radius: 28px; background: var(--oxblood); }
+.film .fine { margin-top: 18px; color: var(--oxblood); }
+.film video:focus-visible { border-radius: 28px; }
 
 .try { background: var(--tangerine); }
 .try .wrap { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(250px, 350px) minmax(0, 1fr); gap: 40px clamp(28px, 4.4vw, 72px); align-items: center; }
@@ -141,7 +147,8 @@ footer { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; ma
 @media (min-width: 861px) and (max-width: 1100px) { .versions .wrap { grid-template-columns: minmax(0, 1fr) minmax(250px, 330px); } .prompt { grid-column: 1 / -1; } .try .wrap { grid-template-columns: minmax(250px, 340px) minmax(0, 1fr); } .try header { grid-column: 1 / -1; } }
 @media (max-width: 860px) {
   body { font-size: 17px; }
-  .try .wrap, .versions .wrap, .versions header, .share .wrap, .note .wrap, .search header, .brains header, .faq .wrap { grid-template-columns: minmax(0, 1fr); }
+  .try .wrap, .versions .wrap, .versions header, .share .wrap, .note .wrap, .search header, .brains header, .film header, .faq .wrap { grid-template-columns: minmax(0, 1fr); }
+  .film video { width: calc(100% + 2 * var(--gut)); margin: 0 calc(var(--gut) * -1); border-radius: 0; } .film header { margin-bottom: 30px; }
   .player { justify-self: center; } .player { width: min(100%, 330px); } .sheet { width: 100%; }
   .share .phone, .note .phone { justify-self: center; width: min(82vw, 330px); border-width: 9px; border-radius: 40px; } .share .phone { order: 2; }
   .note .wrap { gap: 0; } .note .wrap > div:first-child { display: contents; } .note .phone { order: 1; height: 400px; aspect-ratio: auto; margin: 6px 0 30px; } .parts { order: 2; }

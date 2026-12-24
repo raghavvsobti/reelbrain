@@ -13,7 +13,7 @@ let wheel = null, lastY = scrollY;
 const say = (i, on) => { $('#live').textContent = on ? `${REELS[i].title}. ${REELS[i].take} ${REELS[i].head}: ${REELS[i].items.join(', ')}.` : ''; hint.textContent = on ? 'Tap the note to put it back' : 'Tap a reel to flip it'; };
 function onScroll() {
   const p = clamp((scrollY - hero.offsetTop) / Math.max(1, hero.offsetHeight - innerHeight));
-  $('.bar').classList.toggle('on', scrollY > hero.offsetHeight - 80);
+  $('.bar').classList.toggle('on', scrollY > hero.offsetHeight - 100);
   const a = 1 - clamp((p - 0.14) / 0.12), b = clamp((p - 0.42) / 0.14);
   for (const [el, v, dir] of [[c1, a, -1], [c2, b, 1]]) { el.style.opacity = v; el.style.visibility = v < 0.01 ? 'hidden' : 'visible'; el.style.transform = still ? '' : `translateY(${dir * (1 - v) * 40}px)`; }
   hint.style.opacity = a; wheel?.scroll(p, scrollY - lastY); lastY = scrollY;

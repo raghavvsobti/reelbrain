@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reelbrain</title>
-<meta name="claude:search" content="One-page website for Reelbrain, a free Android app that turns Instagram Reels and YouTube Shorts into searchable notes. Visitors flip videos on a 3D wheel to see the note on the back, scrub a sample cooking reel drawn with Skia, compare five versions of one note, search twelve sample notes and download the app. Oxblood, pale mist and tangerine with tall condensed type.">
+<meta name="claude:search" content="One-page website for Reelbrain, a free Android app that turns Instagram Reels and YouTube Shorts into searchable notes. Visitors flip videos on a 3D wheel to see the note on the back, scrub a sample cooking reel drawn with Skia, play a two minute film about the app, compare five versions of one note, search twelve sample notes and download the app. Oxblood, pale mist and tangerine with tall condensed type.">
 <meta name="description" content="Share a Reel or a Short. Reelbrain watches it and writes the recipe, the steps or the numbers into a note you search later. Free on Android.">
 <meta property="og:title" content="Reelbrain. Reels go in. Notes come out.">
 <meta property="og:description" content="Share a Reel or a Short. Get a note with the recipe, the steps or the numbers. Free on Android.">
@@ -23,7 +23,7 @@
 <header class="bar">
   <a class="brand" href="#top"><img src="img/logo.svg" alt="" width="34" height="34">Reelbrain</a>
   <nav aria-label="Page">
-    <a href="#try">Watch one</a><a href="#note">The note</a><a href="#versions">Versions</a><a href="#search">Search</a><a href="#brains">AI choices</a><a href="#questions">Questions</a>
+    <a href="#film">Film</a><a href="#try">Watch one</a><a href="#note">The note</a><a href="#versions">Versions</a><a href="#search">Search</a><a href="#brains">AI choices</a><a href="#questions">Questions</a>
   </nav>
   <a class="btn small" data-apk href="https://github.com/raghavvsobti/reelbrain/releases/download/latest/reelbrain.apk">Download</a>
 </header>
@@ -34,8 +34,8 @@
     <div class="wheel" id="wheel" aria-hidden="true"></div>
     <div class="copy one" id="copy1">
       <h1><span>Reels go in.</span> <span>Notes come out.</span></h1>
-      <p>Share a Reel or a Short to Reelbrain and keep scrolling. It watches the video and writes the recipe, the steps or the numbers into a note.</p>
-      <div class="row"><a class="btn" data-apk href="https://github.com/raghavvsobti/reelbrain/releases/download/latest/reelbrain.apk">Download for Android</a><span class="aside">Free and open source</span></div>
+      <p>Share a Reel or a Short to Reelbrain and keep scrolling. It watches the video and writes the recipe, the steps or the numbers into a note. Free, with public code.</p>
+      <div class="row"><a class="btn" data-apk href="https://github.com/raghavvsobti/reelbrain/releases/download/latest/reelbrain.apk">Download for Android</a><a class="aside" href="#film">Watch the film</a></div>
     </div>
     <div class="copy two" id="copy2">
       <h2>Every reel has a back side.</h2>
@@ -44,6 +44,18 @@
     </div>
     <p class="hint" id="hint">Tap a reel to flip it</p>
     <p class="sr" id="live" aria-live="polite"></p>
+  </div>
+</section>
+
+<section class="film" id="film">
+  <div class="wrap">
+    <header><h2>The whole app in two minutes.</h2>
+    <p>Why saved reels get lost, how the notes work, and where Reelbrain goes next. Captions are on.</p></header>
+    <video controls playsinline preload="none" width="1920" height="1080" poster="img/film.webp" aria-label="Film about Reelbrain, 2 minutes 4 seconds">
+      <source src="img/film.mp4" type="video/mp4">
+      <track kind="captions" src="img/film.vtt" srclang="en" label="English" default>
+    </video>
+    <p class="fine">The reels and notes in the film are samples. The voice is AI.</p>
   </div>
 </section>
 
