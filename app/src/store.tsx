@@ -13,11 +13,12 @@ import { AppState } from "react-native";
 import { clearDoneNotice, keepAlive, queueIdle } from "./background";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { importVideo, type VideoInput } from "./files";
-import { dropPages, savePage } from "./page";
+import { dropPage, dropPages, loadPage, savePage } from "./page";
+import { autoStyles, findStyle, isBuiltIn } from "./styles";
 import { buildPage, discardVideo, summarizeItem } from "./summarize";
 import { OFFLINE_MESSAGE, SummarizeError, isNetworkError } from "./retry";
 import { DEFAULT_MODELS, emptyKeys } from "./providers";
-import type { Folder, Item, Settings, Summary } from "./types";
+import type { Folder, Item, NoteStyle, PageInfo, Settings, Summary } from "./types";
 
 const KEY = "recap:v1";
 const CONCURRENCY = 3;
@@ -29,18 +30,21 @@ type Data = { items: Item[]; folders: Folder[]; settings: Settings };
 const EMPTY: Data = {
   items: [],
   folders: [],
-  settings: { provider: "gemini", keys: emptyKeys(), models: { ...DEFAULT_MODELS }, pages: true },
+  settings: { provider: "gemini", keys: emptyKeys(), models: { ...DEFAULT_MODELS }, autoStyles: ["kid"], styleEdits: {}, customStyles: [] },
 };
 
 /** Reads saved settings, including the older single-key format from v1.0.0 to v1.0.2. */
 function migrateSettings(raw: unknown): Settings {
-  const s = (raw ?? {}) as Partial<Settings> & { apiKey?: string; model?: string };
+  const s = (raw ?? {}) as Partial<Settings> & { apiKey?: string; model?: string; pages?: boolean };
   return {
     provider: s.provider ?? "gemini",
     keys: { ...EMPTY.settings.keys, ...(s.keys ?? {}), ...(!s.keys && s.apiKey ? { gemini: s.apiKey } : {}) },
     models: { ...EMPTY.settings.models, ...(s.models ?? {}), ...(!s.models && s.model ? { gemini: s.model } : {}) },
     instagramLoggedIn: !!s.instagramLoggedIn,
-    pages: s.pages ?? true,
+    // 1.5 had one on or off switch for pages.
+    autoStyles: s.autoStyles ?? (s.pages === false ? [] : ["kid"]),
+    styleEdits: s.styleEdits ?? {},
+    customStyles: s.customStyles ?? [],
     pageProvider: s.pageProvider,
   };
 }
@@ -65,8 +69,15 @@ type Store = Data & {
   renameFolder: (id: string, name: string) => void;
   deleteFolder: (id: string) => void;
   updateSettings: (s: Partial<Settings>) => void;
-  /** Builds a page for a note, or a fresh one. */
-  makePage: (id: string) => void;
+  /** Builds a version of a note in a style. With ask, changes the page it already has. */
+  makePage: (id: string, styleId: string, ask?: string) => void;
+  removePage: (id: string, styleId: string) => void;
+  /** After a failed change, goes back to the page from before. */
+  keepPage: (id: string, styleId: string) => void;
+  /** Saves a style: an edit of a built-in one, or the person's own. */
+  saveStyle: (style: NoteStyle) => void;
+  /** Deletes an own style. Puts a built-in one back to how it came. */
+  dropStyle: (id: string) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -75,6 +86,19 @@ export function useStore(): Store {
   const s = useContext(Ctx);
   if (!s) throw new Error("useStore outside StoreProvider");
   return s;
+}
+
+/** A fresh place in line for one version of a note. */
+function queued(settings: Settings, styleId: string, before?: PageInfo, ask?: string): PageInfo {
+  const s = findStyle(settings, styleId);
+  return { state: "queued", version: before?.version ?? 0, name: s?.name ?? before?.name ?? "Page", look: s?.look ?? before?.look ?? "fun", ask };
+}
+
+/** Reads saved versions. Puts half-built ones back in line, and brings over the single page from 1.5. */
+function loadPages(i: Item & { page?: PageInfo["state"]; pageVersion?: number }): Item["pages"] {
+  const pages = i.pages ?? (i.page ? { kid: { state: i.page, version: i.pageVersion ?? 0, name: "Fun page", look: "fun" as const } } : undefined);
+  if (!pages) return undefined;
+  return Object.fromEntries(Object.entries(pages).map(([k, p]) => [k, p.state === "building" ? { ...p, state: "queued" as const } : p]));
 }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -100,7 +124,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items: (saved.items ?? []).map((i) => ({
             ...i,
             status: i.status === "processing" ? "pending" : i.status,
-            page: i.page === "building" ? "queued" : i.page,
+            pages: loadPages(i),
           })),
         });
       })
@@ -111,6 +135,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loaded) AsyncStorage.setItem(KEY, JSON.stringify(data)).catch(() => {});
   }, [data, loaded]);
+
+  const patchPage = useCallback((id: string, style: string, patch: Partial<PageInfo>) => {
+    setData((d) => ({
+      ...d,
+      items: d.items.map((i) => (i.id === id && i.pages?.[style] ? { ...i, pages: { ...i.pages, [style]: { ...i.pages[style], ...patch } } } : i)),
+    }));
+  }, []);
 
   const patchItem = useCallback((id: string, patch: Partial<Item>) => {
     setData((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
@@ -140,7 +171,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             fileUri: undefined,
             autoRetries: undefined,
             retryAt: undefined,
-            page: dataRef.current.settings.pages === false ? undefined : "queued",
+            pages: Object.fromEntries(autoStyles(dataRef.current.settings).map((s) => [s, queued(dataRef.current.settings, s)])),
           });
           // The notes are saved. The video is no longer needed.
           discardVideo(item.fileUri);
@@ -170,31 +201,50 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const pumpPages = useCallback(() => {
     if (drawing.current) return;
     const { items, settings } = dataRef.current;
-    const item = items.find((i) => i.page === "queued" && i.result);
-    if (!item?.result) return;
+    let found: { item: Item; styleId: string } | undefined;
+    for (const item of items) {
+      const hit = item.result && Object.entries(item.pages ?? {}).find(([, p]) => p.state === "queued");
+      if (hit) {
+        found = { item, styleId: hit[0] };
+        break;
+      }
+    }
+    if (!found?.item.result) return;
+    const { item, styleId } = found;
+    const note = found.item.result;
+    const ask = item.pages?.[styleId]?.ask;
     drawing.current = true;
-    const note = item.result;
-    patchItem(item.id, { page: "building", pageError: undefined });
-    buildPage(note, item.kind === "file" ? "" : item.url, settings)
-      .then(async (html) => {
-        const now = dataRef.current.items.find((i) => i.id === item.id);
-        if (!now) return;
-        // Edited while the page was being built: build it again from the new text.
-        if (now.result !== note) return patchItem(item.id, { page: "queued" });
-        await savePage(item.id, html);
-        patchItem(item.id, { page: "ready", pageVersion: (now.pageVersion ?? 0) + 1 });
-      })
+    patchPage(item.id, styleId, { state: "building", error: undefined });
+    (async () => {
+      const style = findStyle(settings, styleId);
+      const old = ask ? await loadPage(item.id, styleId) : null;
+      if (!style && !old) throw new SummarizeError("This style was deleted.");
+      const html = await buildPage(
+        note,
+        item.kind === "file" ? "" : item.url,
+        style ?? { name: item.pages?.[styleId]?.name ?? "Page", prompt: "Keep the style of the page as it is." },
+        settings,
+        ask && old ? { page: old, ask } : undefined,
+      );
+      const now = dataRef.current.items.find((i) => i.id === item.id);
+      const info = now?.pages?.[styleId];
+      if (!now || !info) return;
+      // Edited while the page was being built: build it again from the new text.
+      if (now.result !== note) return patchPage(item.id, styleId, { state: "queued", ask: undefined });
+      await savePage(item.id, styleId, html);
+      patchPage(item.id, styleId, { state: "ready", version: info.version + 1, ask: undefined });
+    })()
       .catch((e: unknown) =>
-        patchItem(item.id, {
-          page: "failed",
-          pageError: e instanceof SummarizeError ? e.message : isNetworkError(e) ? "No internet connection." : "The page did not work out.",
+        patchPage(item.id, styleId, {
+          state: "failed",
+          error: e instanceof SummarizeError ? e.message : isNetworkError(e) ? "No internet connection." : "The page did not work out.",
         }),
       )
       .finally(() => {
         drawing.current = false;
         setTimeout(pumpPages, 0);
       });
-  }, [patchItem]);
+  }, [patchPage]);
 
   // Run the queue whenever the data changes or the app comes to the front.
   useEffect(() => {
@@ -226,7 +276,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!loaded) return;
     const hasKey = !!data.settings.keys[data.settings.provider];
     const active = data.items.filter((i) => i.status === "pending" || i.status === "processing").length;
-    const drawingCount = data.items.filter((i) => i.page === "queued" || i.page === "building").length;
+    const drawingCount = data.items.reduce(
+      (n, i) => n + Object.values(i.pages ?? {}).filter((p) => p.state === "queued" || p.state === "building").length,
+      0,
+    );
     const waiting = data.items.filter((i) => i.status === "failed" && i.retryAt !== undefined).length;
     if (hasKey && active > 0) keepAlive(`Summarizing ${active} ${active === 1 ? "video" : "videos"}`);
     else if (drawingCount > 0) keepAlive(`Drawing ${drawingCount} ${drawingCount === 1 ? "note page" : "note pages"}`);
@@ -291,7 +344,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })),
       remove: (id) => {
         discardVideo(dataRef.current.items.find((i) => i.id === id)?.fileUri);
-        dropPages([id]);
+        dropPages([dataRef.current.items.find((i) => i.id === id)]);
         setData((d) => ({ ...d, items: d.items.filter((i) => i.id !== id) }));
       },
       saveTo: (id, folderId) => patchItem(id, { status: "saved", folderId, savedAt: Date.now() }),
@@ -322,16 +375,57 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               result: same ? i.result : result,
               folderId,
               ...(url !== undefined && i.kind !== "file" ? { url: url.trim() } : {}),
-              // New words need a new page.
-              ...(!same && i.page ? { page: d.settings.pages === false ? undefined : ("queued" as const) } : {}),
+              // New words need new pages.
+              ...(!same && i.pages
+                ? { pages: Object.fromEntries(Object.entries(i.pages).map(([k, p]) => [k, queued(d.settings, k, p)])) }
+                : {}),
             };
           }),
         })),
-      makePage: (id) => patchItem(id, { page: "queued", pageError: undefined }),
+      makePage: (id, styleId, ask) =>
+        setData((d) => ({
+          ...d,
+          items: d.items.map((i) =>
+            i.id === id ? { ...i, pages: { ...i.pages, [styleId]: queued(d.settings, styleId, i.pages?.[styleId], ask?.trim() || undefined) } } : i,
+          ),
+        })),
+      keepPage: (id, styleId) => patchPage(id, styleId, { state: "ready", error: undefined, ask: undefined }),
+      removePage: (id, styleId) => {
+        dropPage(id, styleId);
+        setData((d) => ({
+          ...d,
+          items: d.items.map((i) => {
+            if (i.id !== id || !i.pages) return i;
+            const { [styleId]: _gone, ...pages } = i.pages;
+            return { ...i, pages };
+          }),
+        }));
+      },
+      saveStyle: (style) =>
+        setData((d) => {
+          const s = d.settings;
+          if (isBuiltIn(style.id)) {
+            const { id: _id, ...edit } = style;
+            return { ...d, settings: { ...s, styleEdits: { ...s.styleEdits, [style.id]: edit } } };
+          }
+          const mine = s.customStyles ?? [];
+          const has = mine.some((x) => x.id === style.id);
+          return { ...d, settings: { ...s, customStyles: has ? mine.map((x) => (x.id === style.id ? style : x)) : [...mine, style] } };
+        }),
+      dropStyle: (id) =>
+        setData((d) => {
+          const s = d.settings;
+          const { [id]: _gone, ...styleEdits } = s.styleEdits ?? {};
+          if (isBuiltIn(id)) return { ...d, settings: { ...s, styleEdits } };
+          return {
+            ...d,
+            settings: { ...s, customStyles: (s.customStyles ?? []).filter((x) => x.id !== id), autoStyles: (s.autoStyles ?? []).filter((x) => x !== id) },
+          };
+        }),
       removeMany: (ids) => {
         const gone = new Set(ids);
         for (const i of dataRef.current.items) if (gone.has(i.id)) discardVideo(i.fileUri);
-        dropPages(ids);
+        dropPages(dataRef.current.items.filter((i) => gone.has(i.id)));
         setData((d) => ({ ...d, items: d.items.filter((i) => !gone.has(i.id)) }));
       },
       moveMany: (ids, folderId) => {
@@ -362,7 +456,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })),
       updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
     }),
-    [data, loaded, addLink, addFile, patchItem],
+    [data, loaded, addLink, addFile, patchItem, patchPage],
   );
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

@@ -1,19 +1,16 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
 import { ScrollView, Share, Text, View } from "react-native";
-import { PageView } from "../../src/components/PageView";
-import { pageLinks } from "../../src/page";
+import { NoteVersions } from "../../src/components/NoteVersions";
 import { summaryToText } from "../../src/prompt";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
-import { Chip, Empty, IconButton, Pill, SourceBadge, SummaryView, PageCard, PageSwitch, confirmAction, formatDay, styles } from "../../src/ui";
+import { Chip, Empty, IconButton, Pill, SourceBadge, SummaryView, confirmAction, formatDay, styles } from "../../src/ui";
 
 export default function Note() {
   const t = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { items, folders, moveMany, remove, makePage } = useStore();
-  const [plain, setPlain] = useState(false);
+  const { items, folders, moveMany, remove } = useStore();
   const item = items.find((i) => i.id === id);
 
   if (!item?.result) return <Empty title="Note not found" body="It may have been deleted." />;
@@ -43,26 +40,14 @@ export default function Note() {
       }}
     />
   );
-  const redraw = () =>
-    confirmAction("Draw this page again?", "The AI makes a new version. The old page goes away.", "Draw again", () => makePage(item.id));
-
-  if (item.page === "ready" && !plain)
-    return (
-      <View style={{ flex: 1, backgroundColor: t.bg }}>
-        {header}
-        <PageSwitch plain={false} onChange={setPlain} onRedraw={redraw} />
-        <PageView id={item.id} version={item.pageVersion ?? 0} links={pageLinks(r, link)} onMissing={() => setPlain(true)} />
-      </View>
-    );
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-    {header}
-    {item.page === "ready" && <PageSwitch plain onChange={setPlain} onRedraw={redraw} />}
+      {header}
+      <NoteVersions item={item}>
     <ScrollView
       contentContainerStyle={{ padding: space(5), paddingBottom: space(12), maxWidth: 760, width: "100%", alignSelf: "center" }}
     >
-      {item.page !== "ready" && <PageCard item={item} onMake={() => makePage(item.id)} />}
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space(2.5), marginBottom: space(3) }}>
         <SourceBadge item={item} />
         {folder && <Pill label={folder.name} tone="accent" icon="folder" />}
@@ -79,6 +64,7 @@ export default function Note() {
         <Chip label="No folder" active={!folder} onPress={() => moveMany([item.id], undefined)} />
       </View>
     </ScrollView>
+      </NoteVersions>
     </View>
   );
 }

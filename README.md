@@ -43,12 +43,21 @@ The Notes tab lists every saved note in one table. Tap a column head to sort by 
 - Update: open a note and tap the pencil. Edit the title, summary, points, tags, link and folder.
 - Delete: open a note and tap the bin. Or long-press rows to select several, then move or delete them together.
 
-## Fun pages
+## Note versions
 
-After each note, the AI builds a colorful web page from it: a drawn picture, simple words for a 10 year old, checklists, flip cards, timers and a quiz. Pages are made one at a time, and the plain note stays readable the whole time. Settings has a switch for this, and a choice of which AI draws when you have several keys. It costs one extra AI request per note.
+One note, several versions. The AI builds each one as a small web page from the finished note, in a style you pick: Fun page, Cheat sheet, Do it with me, Study cards or Magazine.
 
-- `app/src/page.ts` holds the instructions for the AI and the cleanup.
-- `app/src/pageKit.ts` holds the colors, parts and tap behavior.
+- Make one: open a note and tap **Version**.
+- Change one: tap **Ask AI to change this** and say what you want.
+- Edit a style: tap its pencil. Every style is a prompt. Rewrite it, let the AI improve it, or reset it.
+- Add your own style, with your own prompt and one of three looks.
+- Settings picks which versions are made for every new note, and which AI makes them. Each version costs one AI request.
+
+The code:
+
+- `app/src/styles.ts` holds the starting prompts and the prompt that improves prompts.
+- `app/src/page.ts` holds the rules every page follows, and the cleanup.
+- `app/src/pageKit.ts` holds the colors, parts, looks and tap behavior.
 - `app/src/components/PageView.tsx` shows the page. Pages have no internet access, run only our script, and open only links that were in the note.
 
 ## Background work (Android)

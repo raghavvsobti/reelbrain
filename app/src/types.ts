@@ -42,11 +42,30 @@ export type Item = {
   tookMs?: number;
   folderId?: string;
   savedAt?: number;
-  /** The page the AI builds from the note. The page itself is stored under its own key. */
-  page?: "queued" | "building" | "ready" | "failed";
+  /** The versions the AI built from this note, by style id. The pages themselves are stored under their own keys. */
+  pages?: Record<string, PageInfo>;
+};
+
+export type PageInfo = {
+  state: "queued" | "building" | "ready" | "failed";
   /** Goes up with every new page, so open screens reload it. */
-  pageVersion?: number;
-  pageError?: string;
+  version: number;
+  error?: string;
+  /** Kept here, so a page still shows right after its style is deleted. */
+  name: string;
+  look: NoteStyle["look"];
+  /** A change the person asked for. The AI edits the page it already made. */
+  ask?: string;
+};
+
+/** A prompt that says how a version of a note reads and looks. */
+export type NoteStyle = {
+  id: string;
+  name: string;
+  about: string;
+  icon: string;
+  look: "fun" | "clean" | "magazine";
+  prompt: string;
 };
 
 export type Folder = { id: string; name: string; createdAt: number };
@@ -59,8 +78,12 @@ export type Settings = {
   models: Record<ProviderId, string>;
   /** True after the user logs in to Instagram inside the app. The cookies stay in the phone's WebView. */
   instagramLoggedIn?: boolean;
-  /** Build a page for every new note. On unless turned off. */
-  pages?: boolean;
+  /** Styles to build for every new note, by id. Missing means the fun page. */
+  autoStyles?: string[];
+  /** Changes to the built-in styles, by id. */
+  styleEdits?: Record<string, Partial<NoteStyle>>;
+  /** Styles the person made. */
+  customStyles?: NoteStyle[];
   /** Which AI builds the pages. Missing means the one that writes the notes. */
   pageProvider?: ProviderId;
 };

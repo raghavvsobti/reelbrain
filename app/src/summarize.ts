@@ -2,7 +2,8 @@ import { Platform } from "react-native";
 import { discardVideo, readVideo, readVideoBase64, videoSize } from "./files";
 import { geminiGenerate, geminiText, geminiUploadFile, geminiWatch } from "./gemini";
 import { MAX_AUDIO_BYTES, chatSummary, chatText, transcribeAudio } from "./llm";
-import { PAGE_PROMPT, cleanPage, pageInput } from "./page";
+import { changeInput, cleanPage, pageInput, pagePrompt } from "./page";
+import { IMPROVE_PROMPT, cleanPrompt } from "./styles";
 import { summaryToText } from "./prompt";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
 import { contextText, fetchYoutubeContext } from "./context";
@@ -10,7 +11,7 @@ import type { InstagramMedia } from "./instagram";
 import { detectPlatform, youtubeWatchUrl } from "./links";
 import { PROVIDERS, PROVIDER_IDS, type ProviderInfo } from "./providers";
 import { ApiError, OFFLINE_MESSAGE, SummarizeError, describeFailure, isNetworkError, isRetryable, withRetry } from "./retry";
-import type { Item, Settings, Summary } from "./types";
+import type { Item, NoteStyle, Settings, Summary } from "./types";
 import { fetchYoutubeTranscript } from "./youtube";
 
 export { SummarizeError };
@@ -97,23 +98,44 @@ export function pageMaker(settings: Settings): ProviderInfo {
   return PROVIDERS[id && settings.keys[id] ? id : settings.provider];
 }
 
-/** Has the AI turn a finished note into a colorful page. Works from the note's text, so it never needs the video. */
-export async function buildPage(note: Summary, url: string, settings: Settings): Promise<string> {
+/** One text request to the AI that builds pages, with retries. */
+async function askMaker<T>(settings: Settings, system: string, input: string, maxTokens: number, read: (reply: string) => T): Promise<T> {
   const p = pageMaker(settings);
   const key = settings.keys[p.id];
   if (!key) throw new SummarizeError(`Add your ${p.short} key in Settings first.`);
-  const input = pageInput(summaryToText(note, url));
   return runWithFallback(
     p,
     settings.models[p.id] || p.defaultModel,
     async (m) =>
-      cleanPage(
+      read(
         p.kind === "gemini"
-          ? await geminiText(key, m, PAGE_PROMPT, input)
-          : await chatText(p, key, m, PAGE_PROMPT, input, { maxTokens: 12000, temperature: 0.8 }),
+          ? await geminiText(key, m, system, input)
+          : await chatText(p, key, m, system, input, { maxTokens, temperature: 0.8 }),
       ),
     () => {},
   );
+}
+
+/** Builds one version of a note, or changes the page it already has. Works from text, so it never needs the video. */
+export function buildPage(
+  note: Summary,
+  url: string,
+  style: Pick<NoteStyle, "name" | "prompt">,
+  settings: Settings,
+  change?: { page: string; ask: string },
+): Promise<string> {
+  const text = summaryToText(note, url);
+  return askMaker(settings, pagePrompt(style), change ? changeInput(text, change.page, change.ask) : pageInput(text), 12000, cleanPage);
+}
+
+/** Has the AI rewrite a style prompt. wish is what the person wants changed, if anything. */
+export function improvePrompt(name: string, prompt: string, wish: string, settings: Settings): Promise<string> {
+  const input = [`Style name: ${name || "My style"}`, "", "Their instructions:", prompt.trim() || "(none yet)", ...(wish.trim() ? ["", `The change they want: ${wish.trim()}`] : [])].join("\n");
+  return askMaker(settings, IMPROVE_PROMPT, input, 1500, (r) => {
+    const t = cleanPrompt(r);
+    if (t.length < 20) throw new ApiError(502, "The model returned nothing useful.");
+    return t;
+  });
 }
 
 /** The Reel's caption and top comments as one block for the model. */

@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps, ReactNode } from "react";
-import { ActivityIndicator, Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { lift, radius, space, useTheme, type Theme } from "./theme";
 import type { Item, Summary } from "./types";
 
@@ -478,46 +478,3 @@ export const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 18, padding: space(4), marginBottom: space(3) },
   screen: { flex: 1 },
 });
-
-/** Switches a note between its page and the plain text. */
-export function PageSwitch({ plain, onChange, onRedraw }: { plain: boolean; onChange: (plain: boolean) => void; onRedraw?: () => void }) {
-  const t = useTheme();
-  const tab = (label: string, icon: IconName, on: boolean, press: () => void) => (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected: on }}
-      onPress={press}
-      style={{ flex: 1, flexDirection: "row", gap: space(1.5), minHeight: 40, alignItems: "center", justifyContent: "center", borderRadius: radius.pill, backgroundColor: on ? t.card : "transparent" }}
-    >
-      <Icon name={icon} size={16} color={on ? t.accent : t.muted} />
-      <Text style={{ color: on ? t.text : t.muted, fontWeight: "700" }}>{label}</Text>
-    </Pressable>
-  );
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: space(1), paddingHorizontal: space(3), paddingBottom: space(2) }}>
-      <View style={{ flex: 1, flexDirection: "row", padding: 4, borderRadius: radius.pill, backgroundColor: t.sub }}>
-        {tab("Fun page", "color-palette", !plain, () => onChange(false))}
-        {tab("Plain note", "document-text-outline", plain, () => onChange(true))}
-      </View>
-      {onRedraw && <IconButton name="refresh" label="Draw the page again" onPress={onRedraw} />}
-    </View>
-  );
-}
-
-/** Shown above a plain note while its page is being built, or to ask for one. */
-export function PageCard({ item, onMake }: { item: Item; onMake: () => void }) {
-  const t = useTheme();
-  const busy = item.page === "queued" || item.page === "building";
-  return (
-    <View style={{ backgroundColor: t.soft, borderRadius: radius.lg, padding: space(4), marginBottom: space(5), gap: space(3) }}>
-      <Text style={{ color: t.text, lineHeight: 21 }}>
-        {busy
-          ? "The AI is drawing a colorful page from this note. Read the plain note while you wait."
-          : item.page === "failed"
-            ? `The page did not get made. ${item.pageError ?? ""}`
-            : "Turn this note into a colorful page with a picture, things to tap and a quiz."}
-      </Text>
-      {busy ? <ActivityIndicator color={t.accent} /> : <Button label={item.page === "failed" ? "Try again" : "Make a fun page"} icon="color-palette" onPress={onMake} />}
-    </View>
-  );
-}

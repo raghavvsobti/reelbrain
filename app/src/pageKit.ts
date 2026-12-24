@@ -61,6 +61,24 @@ details{background:#fff;border-radius:18px;margin-top:10px;padding:0 16px}
 summary{cursor:pointer;min-height:54px;padding:14px 0;font-weight:700}details p{padding-bottom:16px}
 table{width:100%;border-collapse:collapse;background:rgba(255,255,255,.72);border-radius:16px;overflow:hidden}
 th,td{padding:10px 12px;text-align:left;border-bottom:2px solid var(--bg);vertical-align:top}th{background:var(--ink);color:#fff}
+[data-look=clean],[data-look=magazine]{font:400 17px/1.55 system-ui,Roboto,sans-serif}
+[data-look=clean] main,[data-look=magazine] main{--bg:#fff;--c1:#f3f4f7;--c2:#f3f4f7;--c3:#f3f4f7;--c4:#f3f4f7}
+[data-look=clean] .hero{background:#fff;color:var(--ink);border-radius:0;padding:22px 20px 14px;border-bottom:6px solid var(--hero)}
+[data-look=clean] h1{font-size:clamp(28px,8vw,42px);line-height:1.08;letter-spacing:-.02em}
+[data-look=clean] h2{font-size:21px;letter-spacing:-.01em;margin-bottom:10px}
+[data-look=clean] .big{font-size:18px;margin-top:8px}
+[data-look=clean] main>section{margin-top:12px;padding:16px;border-radius:14px}
+[data-look=clean] :is(.list,.checks) li{background:#fff;border-radius:10px;padding:9px 12px;margin-bottom:6px}
+[data-look=clean] :is(.stats div,.quiz,table){background:#fff;border-radius:10px}[data-look=clean] .stats b{font-size:clamp(23px,7vw,32px)}[data-look=clean] .stats span{font-size:14px}
+[data-look=clean] .steps li{padding-left:46px}[data-look=clean] .steps li::before{width:32px;height:32px;font-size:16px}[data-look=clean] .steps li::after{left:14px;top:38px}
+[data-look=clean] :is(.flip>*,.timer,.warn,.bubble,details){border-radius:10px}
+[data-look=magazine]{font:400 19px/1.65 Georgia,"Noto Serif",serif}
+[data-look=magazine] .hero{border-radius:0;padding:0 22px 30px}[data-look=magazine] .hero svg{width:calc(100% + 44px);max-width:none;margin:0 -22px 26px;max-height:none}[data-look=magazine] .hero>h1:first-child{padding-top:34px}
+[data-look=magazine] h1{font-size:clamp(38px,11vw,60px);line-height:1;letter-spacing:-.025em}[data-look=magazine] h2{font-size:29px;letter-spacing:-.015em}
+[data-look=magazine] main>section{background:none;border-radius:0;width:auto;margin:0 auto;padding:26px 22px 4px}
+[data-look=magazine] main>section+section{border-top:1px solid rgba(0,0,0,.16);margin-top:22px}
+[data-look=magazine] .hero+section>p:first-of-type::first-letter{float:left;font-size:3.5em;line-height:.82;padding:6px 10px 0 0;font-weight:700;color:var(--hero)}
+[data-look=magazine] :is(.stats div,.list li,.checks li,table,.quiz,details,.bubble){background:#f3f4f7;border-radius:4px}
 svg *{transform-box:fill-box;transform-origin:center}
 @keyframes bob{50%{transform:translateY(-8px)}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes wiggle{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}@keyframes pulse{50%{transform:scale(1.08)}}
 .bob{animation:bob 2.6s ease-in-out infinite}.spin{animation:spin 14s linear infinite}.wiggle{animation:wiggle 2.2s ease-in-out infinite}.pulse{animation:pulse 2s ease-in-out infinite}

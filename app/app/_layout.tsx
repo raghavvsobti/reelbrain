@@ -65,6 +65,7 @@ function AppStack() {
         <Stack.Screen name="review" options={{ title: "Review" }} />
         <Stack.Screen name="folder/[id]" options={{ title: "" }} />
         <Stack.Screen name="note/[id]" options={{ title: "" }} />
+        <Stack.Screen name="style/[id]" options={{ title: "Style" }} />
         <Stack.Screen name="edit/[id]" options={{ title: "Edit note" }} />
         <Stack.Screen name="instagram-login" options={{ title: "Instagram" }} />
         <Stack.Screen

@@ -2,11 +2,10 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageView } from "../src/components/PageView";
-import { pageLinks } from "../src/page";
+import { NoteVersions } from "../src/components/NoteVersions";
 import { useStore } from "../src/store";
 import { space, useTheme } from "../src/theme";
-import { Button, Chip, Empty, PageCard, PageSwitch, SummaryView, styles } from "../src/ui";
+import { Button, Chip, Empty, SummaryView, styles } from "../src/ui";
 
 // Step through every ready summary: read, pick a folder, save, next.
 export default function Review() {
@@ -14,8 +13,7 @@ export default function Review() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { start } = useLocalSearchParams<{ start?: string }>();
-  const { items, folders, saveTo, remove, createFolder, makePage } = useStore();
-  const [plain, setPlain] = useState(false);
+  const { items, folders, saveTo, remove, createFolder } = useStore();
 
   // Freeze the order when the screen opens; append items that finish later.
   const [order, setOrder] = useState<string[]>(() => {
@@ -78,25 +76,15 @@ export default function Review() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Stack.Screen options={{ title: `${pos + 1} of ${order.length}` }} />
-      {item.page === "ready" && <PageSwitch plain={plain} onChange={setPlain} />}
-      {item.page === "ready" && item.result && !plain ? (
-        <PageView
-          key={item.id}
-          id={item.id}
-          version={item.pageVersion ?? 0}
-          links={pageLinks(item.result, item.kind === "file" ? "" : item.url)}
-          onMissing={() => setPlain(true)}
-        />
-      ) : (
+      <NoteVersions key={item.id} item={item}>
       <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: space(8) }}>
-        {item.result && item.page !== "ready" && <PageCard item={item} onMake={() => makePage(item.id)} />}
         {item.result ? (
           <SummaryView summary={item.result} url={item.kind === "file" ? "" : item.url} />
         ) : (
           <Text style={{ color: t.muted }}>This one is no longer ready.</Text>
         )}
       </ScrollView>
-      )}
+      </NoteVersions>
 
       <View
         style={{

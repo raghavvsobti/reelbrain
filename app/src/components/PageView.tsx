@@ -3,23 +3,24 @@ import { ActivityIndicator, Linking, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { loadPage, mayOpen, pageDocument } from "../page";
 import { useTheme } from "../theme";
+import type { NoteStyle } from "../types";
 
-type Props = { id: string; version: number; links: string[]; onMissing?: () => void };
+type Props = { id: string; style: string; look: NoteStyle["look"]; version: number; links: string[]; onMissing?: () => void };
 
 /** Shows a note page. It runs apart from the app, with no internet and no way to leave. */
-export function PageView({ id, version, links, onMissing }: Props) {
+export function PageView({ id, style, look, version, links, onMissing }: Props) {
   const t = useTheme();
   const [body, setBody] = useState<string | null>(null);
   useEffect(() => {
     let on = true;
     setBody(null);
-    loadPage(id).then((h) => on && (h ? setBody(h) : onMissing?.()));
+    loadPage(id, style).then((h) => on && (h ? setBody(h) : onMissing?.()));
     return () => {
       on = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, version]);
-  const html = useMemo(() => (body ? pageDocument(body) : null), [body]);
+  }, [id, style, version]);
+  const html = useMemo(() => (body ? pageDocument(body, look) : null), [body, look]);
 
   if (!html)
     return (
