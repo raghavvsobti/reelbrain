@@ -25,6 +25,7 @@ export default function Review() {
   const [folderId, setFolderId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
+  const [full, setFull] = useState(false);
 
   useEffect(() => {
     const fresh = items.filter((i) => i.status === "ready" && !order.includes(i.id)).map((i) => i.id);
@@ -76,8 +77,8 @@ export default function Review() {
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Stack.Screen options={{ title: `${pos + 1} of ${order.length}` }} />
-      <NoteVersions key={item.id} item={item}>
-      <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: space(8) }}>
+      <NoteVersions key={item.id} item={item} review onFull={setFull}>
+      <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: space(24) }}>
         {item.result ? (
           <SummaryView summary={item.result} url={item.kind === "file" ? "" : item.url} />
         ) : (
@@ -88,15 +89,17 @@ export default function Review() {
 
       <View
         style={{
+          display: full ? "none" : "flex",
           borderTopWidth: 1,
           borderColor: t.border,
           backgroundColor: t.card,
-          padding: space(4),
-          paddingBottom: space(4) + insets.bottom,
+          paddingHorizontal: space(4),
+          paddingTop: space(3),
+          paddingBottom: space(3) + insets.bottom,
         }}
       >
-        <Text style={[styles.label, { color: t.muted, marginBottom: space(2) }]}>Save to</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -space(4) }} contentContainerStyle={{ paddingHorizontal: space(4) }}>
+          <Chip label="+ New folder" active={adding} onPress={() => setAdding(true)} />
           {folders.map((f) => (
             <Chip
               key={f.id}
@@ -108,8 +111,7 @@ export default function Review() {
               }}
             />
           ))}
-          <Chip label="+ New folder" active={adding} onPress={() => setAdding(true)} />
-        </View>
+        </ScrollView>
         {adding && (
           <TextInput
             autoFocus

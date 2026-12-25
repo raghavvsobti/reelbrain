@@ -2,7 +2,7 @@
 // The AI writes only the content and a picture. This file makes it look good and work every time.
 
 export const PAGE_CSS = `
-:root{--ink:#0b2545;--bg:#e8f7ff;--hero:#1b6fe0;--on:#fff;--c1:#ffe066;--c2:#8ce4ff;--c3:#b6f3c8;--c4:#ffc2d4}
+:root{--top:0px;--dock:104px;--ink:#0b2545;--bg:#e8f7ff;--hero:#1b6fe0;--on:#fff;--c1:#ffe066;--c2:#8ce4ff;--c3:#b6f3c8;--c4:#ffc2d4}
 [data-theme=ocean]{--ink:#0b2545;--bg:#e8f7ff;--hero:#1b6fe0;--on:#fff;--c1:#ffe066;--c2:#8ce4ff;--c3:#b6f3c8;--c4:#ffc2d4}
 [data-theme=jungle]{--ink:#12351f;--bg:#f1fbe6;--hero:#197a42;--on:#fff;--c1:#ffd84d;--c2:#b8ee7c;--c3:#ffb98a;--c4:#a9e8e0}
 [data-theme=berry]{--ink:#3b0a3a;--bg:#fdf0fb;--hero:#a81593;--on:#fff;--c1:#ffd1ec;--c2:#ffe37a;--c3:#c9c4ff;--c4:#a8f0dc}
@@ -14,7 +14,7 @@ export const PAGE_CSS = `
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;overflow-x:hidden;font:500 18px/1.5 Fredoka,system-ui,sans-serif}
-main{background:var(--bg);color:var(--ink);min-height:100vh;overflow-x:hidden;padding-bottom:36px;overflow-wrap:anywhere}
+main{background:var(--bg);color:var(--ink);min-height:100vh;overflow-x:hidden;padding-bottom:var(--dock);overflow-wrap:anywhere}
 h1,h2,h3,p,ul,ol{margin:0}ul,ol{padding:0;list-style:none}
 h1{font-size:clamp(34px,10vw,56px);line-height:1.02;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
 h2{font-size:clamp(25px,7vw,36px);line-height:1.1;font-weight:700;margin-bottom:14px;text-wrap:balance}
@@ -23,7 +23,7 @@ p+p{margin-top:10px}a{color:inherit;font-weight:700}
 svg{display:block;max-width:100%}
 button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:4px solid var(--ink);outline-offset:3px}
-.hero{background:var(--hero);color:var(--on);padding:20px 20px 34px;border-radius:0 0 34px 34px}
+.hero{background:var(--hero);color:var(--on);padding:calc(24px + var(--top)) 20px 34px;border-radius:0 0 34px 34px}
 .hero>*{max-width:680px;margin-inline:auto}
 .hero svg{width:100%;height:auto;max-height:46vh;margin-bottom:14px}
 .big{font-size:22px;line-height:1.35;font-weight:500;margin-top:12px}
@@ -63,7 +63,7 @@ table{width:100%;border-collapse:collapse;background:rgba(255,255,255,.72);borde
 th,td{padding:10px 12px;text-align:left;border-bottom:2px solid var(--bg);vertical-align:top}th{background:var(--ink);color:#fff}
 [data-look=clean],[data-look=magazine]{font:400 17px/1.55 system-ui,Roboto,sans-serif}
 [data-look=clean] main,[data-look=magazine] main{--bg:#fff;--c1:#f3f4f7;--c2:#f3f4f7;--c3:#f3f4f7;--c4:#f3f4f7}
-[data-look=clean] .hero{background:#fff;color:var(--ink);border-radius:0;padding:22px 20px 14px;border-bottom:6px solid var(--hero)}
+[data-look=clean] .hero{background:#fff;color:var(--ink);border-radius:0;padding:calc(22px + var(--top)) 20px 14px;border-bottom:6px solid var(--hero)}
 [data-look=clean] h1{font-size:clamp(28px,8vw,42px);line-height:1.08;letter-spacing:-.02em}
 [data-look=clean] h2{font-size:21px;letter-spacing:-.01em;margin-bottom:10px}
 [data-look=clean] .big{font-size:18px;margin-top:8px}
@@ -73,12 +73,23 @@ th,td{padding:10px 12px;text-align:left;border-bottom:2px solid var(--bg);vertic
 [data-look=clean] .steps li{padding-left:46px}[data-look=clean] .steps li::before{width:32px;height:32px;font-size:16px}[data-look=clean] .steps li::after{left:14px;top:38px}
 [data-look=clean] :is(.flip>*,.timer,.warn,.bubble,details){border-radius:10px}
 [data-look=magazine]{font:400 19px/1.65 Georgia,"Noto Serif",serif}
-[data-look=magazine] .hero{border-radius:0;padding:0 22px 30px}[data-look=magazine] .hero svg{width:calc(100% + 44px);max-width:none;margin:0 -22px 26px;max-height:none}[data-look=magazine] .hero>h1:first-child{padding-top:34px}
+[data-look=magazine] .hero{border-radius:0;padding:0 22px 30px}[data-look=magazine] .hero svg{width:calc(100% + 44px);max-width:none;margin:0 -22px 26px;max-height:none}[data-look=magazine] .hero>h1:first-child{padding-top:calc(34px + var(--top))}
 [data-look=magazine] h1{font-size:clamp(38px,11vw,60px);line-height:1;letter-spacing:-.025em}[data-look=magazine] h2{font-size:29px;letter-spacing:-.015em}
 [data-look=magazine] main>section{background:none;border-radius:0;width:auto;margin:0 auto;padding:26px 22px 4px}
 [data-look=magazine] main>section+section{border-top:1px solid rgba(0,0,0,.16);margin-top:22px}
 [data-look=magazine] .hero+section>p:first-of-type::first-letter{float:left;font-size:3.5em;line-height:.82;padding:6px 10px 0 0;font-weight:700;color:var(--hero)}
 [data-look=magazine] :is(.stats div,.list li,.checks li,table,.quiz,details,.bubble){background:#f3f4f7;border-radius:4px}
+[data-look=fun] main{padding-bottom:0}
+[data-look=fun] .hero{border-radius:0;padding-bottom:66px}
+[data-look=fun] main>section{width:100%;max-width:none;margin:-34px 0 0;padding:34px 20px 68px;border-radius:34px 34px 0 0;position:relative}
+[data-look=fun] main>section>*{max-width:680px;margin-left:auto;margin-right:auto}
+[data-look=fun] main>section:last-child{padding-bottom:calc(var(--dock) + 24px);min-height:50vh}
+.hero.cover{display:flex;flex-direction:column;min-height:100vh;min-height:100svh;padding-top:0;padding-bottom:calc(var(--dock) + 34px)}
+.hero.cover svg{width:calc(100% + 40px);max-width:none;height:auto;aspect-ratio:1.05;max-height:52vh;margin:0 -20px 24px;flex:none}
+.hero.cover>:not(svg){width:100%}
+[data-look=fun] .cover h1{font-size:clamp(36px,11.3vw,68px)}
+.cover h1{margin-top:auto}.cover>:last-child{margin-bottom:auto}
+[data-look=magazine] .hero.cover{padding-bottom:var(--dock)}[data-look=magazine] .hero.cover svg{width:calc(100% + 44px);margin:0 -22px 24px;max-height:52vh}
 svg *{transform-box:fill-box;transform-origin:center}
 @keyframes bob{50%{transform:translateY(-8px)}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes wiggle{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}@keyframes pulse{50%{transform:scale(1.08)}}
 .bob{animation:bob 2.6s ease-in-out infinite}.spin{animation:spin 14s linear infinite}.wiggle{animation:wiggle 2.2s ease-in-out infinite}.pulse{animation:pulse 2s ease-in-out infinite}
@@ -92,9 +103,20 @@ function send(o){var m=JSON.stringify(o);if(window.ReactNativeWebView)window.Rea
 function party(){var c=["#ff5c8a","#ffd23f","#3fc1ff","#5be584","#a06bff","#ff8a3d"];for(var i=0;i<46;i++){(function(i){var b=document.createElement("i");b.className="bit";b.style.left=Math.random()*100+"vw";b.style.background=c[i%6];b.style.animationDelay=Math.random()*.5+"s";b.style.setProperty("--x",(Math.random()*160-80)+"px");document.body.appendChild(b);setTimeout(function(){b.remove()},3200)})(i)}}
 function mmss(n){return Math.floor(n/60)+":"+("0"+n%60).slice(-2)}
 document.addEventListener("DOMContentLoaded",function(){
+  // A page with a picture opens like a poster: the picture runs to the edges and the cover fills the screen.
+  var h=document.querySelector(".hero"),pic=h&&h.querySelector("svg");
+  if(pic&&document.body.dataset.look!=="clean"){h.insertBefore(pic,h.firstChild);pic.setAttribute("preserveAspectRatio","xMidYMid slice");h.classList.add("cover")}
   document.querySelectorAll(".checks li").forEach(function(l){l.tabIndex=0;l.setAttribute("role","checkbox");l.setAttribute("aria-checked","false")});
   document.querySelectorAll(".timer").forEach(function(t){var s=Math.max(1,Math.min(86400,parseInt(t.dataset.seconds)||60));t.dataset.seconds=s;t.dataset.label=t.textContent.trim()||"Start the timer";t.textContent=t.dataset.label+"  "+mmss(s)});
 });
+// Tells the app to tuck its bar away on the way down and bring it back on the way up.
+var last=0,bar=true;
+addEventListener("scroll",function(){
+  var y=Math.max(0,scrollY),end=y+innerHeight>document.documentElement.scrollHeight-60,d=y-last;
+  if(!end&&y>40&&Math.abs(d)<10)return;
+  var want=end||y<=40||d<0;last=y;
+  if(want!==bar){bar=want;send({bar:want})}
+},{passive:true});
 var clocks=new Map();
 function timer(t){
   if(clocks.has(t)){clearInterval(clocks.get(t));clocks.delete(t);t.textContent=t.dataset.label+"  "+mmss(+t.dataset.seconds);return}

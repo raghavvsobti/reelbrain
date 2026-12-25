@@ -5,10 +5,10 @@ import { loadPage, mayOpen, pageDocument } from "../page";
 import { useTheme } from "../theme";
 import type { NoteStyle } from "../types";
 
-type Props = { id: string; style: string; look: NoteStyle["look"]; version: number; links: string[]; onMissing?: () => void };
+type Props = { id: string; style: string; look: NoteStyle["look"]; version: number; links: string[]; /** Room for the clock and camera, in points. */ top?: number; /** The reader scrolls down (false) or up (true). */ onBar?: (show: boolean) => void; onMissing?: () => void };
 
 /** Shows a note page. It runs apart from the app, with no internet and no way to leave. */
-export function PageView({ id, style, look, version, links, onMissing }: Props) {
+export function PageView({ id, style, look, version, links, top = 0, onBar, onMissing }: Props) {
   const t = useTheme();
   const [body, setBody] = useState<string | null>(null);
   useEffect(() => {
@@ -20,7 +20,7 @@ export function PageView({ id, style, look, version, links, onMissing }: Props) 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, style, version]);
-  const html = useMemo(() => (body ? pageDocument(body, look) : null), [body, look]);
+  const html = useMemo(() => (body ? pageDocument(body, look, top) : null), [body, look, top]);
 
   if (!html)
     return (
@@ -41,9 +41,12 @@ export function PageView({ id, style, look, version, links, onMissing }: Props) 
       allowFileAccess={false}
       thirdPartyCookiesEnabled={false}
       textZoom={100}
+      overScrollMode="never"
+      showsVerticalScrollIndicator={false}
       onMessage={(e) => {
         try {
-          const { open } = JSON.parse(e.nativeEvent.data);
+          const { open, bar } = JSON.parse(e.nativeEvent.data);
+          if (typeof bar === "boolean") onBar?.(bar);
           if (mayOpen(open, links)) Linking.openURL(open);
         } catch {
           // Not one of our messages.

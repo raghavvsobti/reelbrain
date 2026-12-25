@@ -46,7 +46,7 @@ export default function Note() {
       {header}
       <NoteVersions item={item}>
     <ScrollView
-      contentContainerStyle={{ padding: space(5), paddingBottom: space(12), maxWidth: 760, width: "100%", alignSelf: "center" }}
+      contentContainerStyle={{ padding: space(5), paddingBottom: space(30), maxWidth: 760, width: "100%", alignSelf: "center" }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space(2.5), marginBottom: space(3) }}>
         <SourceBadge item={item} />
