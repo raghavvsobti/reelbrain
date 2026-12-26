@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, Share, Text, View } from "react-native";
 import { NoteVersions } from "../../src/components/NoteVersions";
+import { Cost, costLine } from "../../src/components/Cost";
 import { summaryToText } from "../../src/prompt";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
@@ -51,10 +52,11 @@ export default function Note() {
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space(2.5), marginBottom: space(3) }}>
         <SourceBadge item={item} />
         {folder && <Pill label={folder.name} tone="accent" icon="folder" />}
-        <Text style={{ color: t.muted, fontSize: 13 }}>{formatDay(item.savedAt ?? item.createdAt)}</Text>
+        <Text style={{ color: t.muted, fontSize: 13 }}>{[formatDay(item.savedAt ?? item.createdAt), costLine(item)].filter(Boolean).join("  ·  ")}</Text>
       </View>
 
       <SummaryView summary={r} url={link} />
+      <Cost item={item} />
 
       <Text style={[styles.label, { color: t.muted, marginTop: space(8), marginBottom: space(2) }]}>Folder</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>

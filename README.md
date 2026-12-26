@@ -47,11 +47,15 @@ The Notes tab lists every saved note in one table. Tap a column head to sort by 
 
 One note, several versions. The AI builds each one as a small web page from the finished note, in a style you pick: Fun page, Cheat sheet, Do it with me, Study cards or Magazine.
 
-- Make one: open a note and tap **Version**.
-- Change one: tap **Ask AI to change this** and say what you want.
+- Every note starts as a plain note. Tap **Note types** to pick another one. The AI makes it then.
+- Change one: tap **Change** and say what you want.
 - Edit a style: tap its pencil. Every style is a prompt. Rewrite it, let the AI improve it, or reset it.
 - Add your own style, with your own prompt and one of three looks.
-- Settings picks which versions are made for every new note, and which AI makes them. Each version costs one AI request.
+- Want one for every new note? Tick it in Settings. You also pick which AI makes them there. Each version costs one AI request.
+
+## What a note costs
+
+Each note shows the tokens it used and the price in US dollars, with one line per version. Settings shows the total. The app reads the token counts from the AI's reply and multiplies them by the list prices in `app/src/cost.ts`. It is an estimate, and it skips discounts. On a free tier you pay nothing. OpenRouter reports its own charge, so that one is exact. A model without a known price shows its tokens and "price unknown".
 
 The code:
 

@@ -2,16 +2,24 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { PROVIDERS, PROVIDER_IDS, listModels, pickModel } from "../../src/providers";
+import { COST_NOTE } from "../../src/components/Cost";
+import { money, tokens } from "../../src/cost";
 import { useStore } from "../../src/store";
 import { allStyles, autoStyles } from "../../src/styles";
 import { pageMaker } from "../../src/summarize";
 import { space, useTheme } from "../../src/theme";
-import type { ProviderId, Settings as SettingsData } from "../../src/types";
-import { Button, Chip, styles, Icon, IconButton } from "../../src/ui";
+import type { ProviderId, Settings as SettingsData, ThemeMode } from "../../src/types";
+import { Button, Chip, styles, Icon, IconButton, type IconName } from "../../src/ui";
+
+const THEMES: { id: ThemeMode; label: string; icon: IconName }[] = [
+  { id: "system", label: "Phone", icon: "phone-portrait-outline" },
+  { id: "light", label: "Light", icon: "sunny-outline" },
+  { id: "dark", label: "Dark", icon: "moon-outline" },
+];
 
 export default function Settings() {
   const t = useTheme();
-  const { settings, updateSettings } = useStore();
+  const { settings, updateSettings, spent } = useStore();
   const router = useRouter();
 
   // Drafts. Nothing is stored until Save.
@@ -74,6 +82,28 @@ export default function Settings() {
 
   return (
     <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: space(4), paddingBottom: space(12) }}>
+      <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
+        <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(3) }}>Theme</Text>
+        <View accessibilityRole="radiogroup" style={{ flexDirection: "row", gap: 4, padding: 4, borderRadius: 16, backgroundColor: t.sub }}>
+          {THEMES.map(({ id, label, icon }) => {
+            const on = (settings.theme ?? "system") === id;
+            return (
+              <Pressable
+                key={id}
+                accessibilityRole="radio"
+                accessibilityLabel={`${label} theme`}
+                accessibilityState={{ checked: on }}
+                onPress={() => updateSettings({ theme: id })}
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, minHeight: 46, borderRadius: 12, backgroundColor: on ? t.accent : "transparent" }}
+              >
+                <Icon name={icon} size={17} color={on ? t.accentText : t.muted} />
+                <Text style={{ color: on ? t.accentText : t.text, fontWeight: "700", fontSize: 15 }}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(3) }}>Provider</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
@@ -173,9 +203,9 @@ export default function Settings() {
       <Button label={saved ? "Saved ✓" : "Save"} onPress={save} />
 
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
-        <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Note versions</Text>
+        <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Note types</Text>
         <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(2) }}>
-          Tick the versions to make for every new note. Each one uses an extra AI request. Tap the pencil to change a prompt.
+          Every note starts as a plain note. Open it to pick another type. Tick a type here to make it for every new note, at one more AI request each. Tap the pencil to change a prompt.
         </Text>
         {allStyles(settings).map((s) => {
           const on = autoStyles(settings).includes(s.id);
@@ -237,6 +267,21 @@ export default function Settings() {
           </Text>
         </View>
       )}
+
+      <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
+        <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>AI cost so far</Text>
+        {spent ? (
+          <>
+            <Text style={{ color: t.text, fontSize: 28, fontWeight: "800", letterSpacing: -0.5 }}>{money(spent)}</Text>
+            <Text style={{ color: t.muted, lineHeight: 21, marginTop: 2 }}>
+              {tokens(spent.input + spent.output)} tokens in {spent.calls} {spent.calls === 1 ? "request" : "requests"}
+            </Text>
+          </>
+        ) : (
+          <Text style={{ color: t.muted, lineHeight: 21 }}>Nothing yet. The count starts with your next note.</Text>
+        )}
+        <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginTop: space(2) }}>{COST_NOTE}</Text>
+      </View>
 
       <Text style={{ color: t.muted, marginTop: space(6), lineHeight: 20, fontSize: 13 }}>
         Free tiers have daily limits. Personal use stays well under them. Notes live on this device only.

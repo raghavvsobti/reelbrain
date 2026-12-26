@@ -1,5 +1,6 @@
 import { PROMPT, parseSummary } from "./prompt";
 import { ApiError, SummarizeError, failFromBody, failFromResponse, readJson } from "./retry";
+import { num, priced, type Meter } from "./cost";
 import type { Summary } from "./types";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -35,7 +36,7 @@ const FAST = {
 };
 
 /** Calls generateContent. Retries once without the speed settings if a model does not accept them. */
-async function generate(apiKey: string, model: string, parts: object[], config: object): Promise<any> {
+async function generate(apiKey: string, model: string, spent: Meter, parts: object[], config: object): Promise<any> {
   const send = (generationConfig: object) =>
     fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
@@ -50,7 +51,15 @@ async function generate(apiKey: string, model: string, parts: object[], config: 
     res = await send(config);
   }
   if (!res.ok) return failFromResponse("Gemini", res, { model });
-  return readJson(res, "Gemini");
+  const data = await readJson(res, "Gemini");
+  const u = data?.usageMetadata;
+  if (u) {
+    // The reply names the real model behind a "latest" name. Thinking is billed as output.
+    const heard = (u.promptTokensDetails ?? []).find((d: { modality?: string }) => d.modality === "AUDIO");
+    const input = num(u.promptTokenCount);
+    spent(priced("gemini", data.modelVersion ?? model, input, num(u.candidatesTokenCount) + num(u.thoughtsTokenCount), Math.min(input, num(heard?.tokenCount))));
+  }
+  return data;
 }
 
 function replyText(data: any): string {
@@ -64,10 +73,11 @@ function replyText(data: any): string {
 export async function geminiGenerate(
   apiKey: string,
   model: string,
+  spent: Meter,
   parts: object[],
   source: Summary["source"] = "video",
 ): Promise<Summary> {
-  const data = await generate(apiKey, model, [...parts, { text: PROMPT }], {
+  const data = await generate(apiKey, model, spent, [...parts, { text: PROMPT }], {
     responseMimeType: "application/json",
     responseSchema: SCHEMA,
     temperature: 0.3,
@@ -88,16 +98,16 @@ const WATCH_PROMPT =
   "Plain text only.";
 
 /** Has Gemini watch a video and write down what it hears and sees. Feeds providers with no hearing. */
-export async function geminiWatch(apiKey: string, model: string, part: object): Promise<string> {
-  const data = await generate(apiKey, model, [part, { text: WATCH_PROMPT }], { temperature: 0 });
+export async function geminiWatch(apiKey: string, model: string, spent: Meter, part: object): Promise<string> {
+  const data = await generate(apiKey, model, spent, [part, { text: WATCH_PROMPT }], { temperature: 0 });
   const text = replyText(data);
   if (!text) throw new ApiError(502, "Gemini returned nothing.");
   return text;
 }
 
 /** One plain text request, such as building a note page. */
-export async function geminiText(apiKey: string, model: string, system: string, content: string): Promise<string> {
-  const data = await generate(apiKey, model, [{ text: system }, { text: content }], { temperature: 0.8, maxOutputTokens: 16000 });
+export async function geminiText(apiKey: string, model: string, spent: Meter, system: string, content: string): Promise<string> {
+  const data = await generate(apiKey, model, spent, [{ text: system }, { text: content }], { temperature: 0.8, maxOutputTokens: 16000 });
   const text = replyText(data);
   if (!text) throw new ApiError(502, "Gemini returned nothing.");
   return text;

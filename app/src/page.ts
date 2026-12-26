@@ -78,9 +78,9 @@ export function cleanPage(raw: string): string {
 }
 
 /** Wraps a stored page into a full document. The rules in the head block the internet and any script but ours. */
-export function pageDocument(body: string, look: NoteStyle["look"] = "fun", top = 0): string {
+export function pageDocument(body: string, look: NoteStyle["look"] = "fun", top = 0, dark = false): string {
   const nonce = Array.from({ length: 4 }, () => Math.random().toString(36).slice(2)).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>@font-face{font-family:Fredoka;src:url(data:font/woff2;base64,${PAGE_FONT}) format("woff2");font-weight:300 700}${PAGE_CSS}</style><script nonce="${nonce}">${PAGE_JS}</script></head><body data-look="${look}" style="--top:${Math.round(top)}px">${body}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>@font-face{font-family:Fredoka;src:url(data:font/woff2;base64,${PAGE_FONT}) format("woff2");font-weight:300 700}${PAGE_CSS}</style><script nonce="${nonce}">${PAGE_JS}</script></head><body${dark ? " data-dark" : ""} data-look="${look}" style="--top:${Math.round(top)}px">${body}</body></html>`;
 }
 
 /** The only addresses a page is allowed to open: the original video and links that were in the note. */

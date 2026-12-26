@@ -14,23 +14,30 @@ import { clearDoneNotice, keepAlive, queueIdle } from "./background";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { importVideo, type VideoInput } from "./files";
 import { dropPage, dropPages, loadPage, savePage } from "./page";
+import { addUse } from "./cost";
 import { autoStyles, findStyle, isBuiltIn } from "./styles";
 import { buildPage, discardVideo, summarizeItem } from "./summarize";
 import { OFFLINE_MESSAGE, SummarizeError, isNetworkError } from "./retry";
 import { DEFAULT_MODELS, emptyKeys } from "./providers";
-import type { Folder, Item, NoteStyle, PageInfo, Settings, Summary } from "./types";
+import type { Folder, Item, NoteStyle, PageInfo, Settings, Summary, Spend, Usage } from "./types";
 
 const KEY = "recap:v1";
 const CONCURRENCY = 3;
 /** Minutes to wait before each automatic retry of a failed item. */
 export const AUTO_RETRY_MINUTES = [2, 5, 15, 30];
 
-type Data = { items: Item[]; folders: Folder[]; settings: Settings };
+type Data = {
+  items: Item[];
+  folders: Folder[];
+  settings: Settings;
+  /** Everything the AI used since 1.8, also for notes that are gone. */
+  spent?: Spend;
+};
 
 const EMPTY: Data = {
   items: [],
   folders: [],
-  settings: { provider: "gemini", keys: emptyKeys(), models: { ...DEFAULT_MODELS }, autoStyles: ["kid"], styleEdits: {}, customStyles: [] },
+  settings: { provider: "gemini", keys: emptyKeys(), models: { ...DEFAULT_MODELS }, autoStyles: [], plainFirst: true, theme: "system", styleEdits: {}, customStyles: [] },
 };
 
 /** Reads saved settings, including the older single-key format from v1.0.0 to v1.0.2. */
@@ -41,8 +48,10 @@ function migrateSettings(raw: unknown): Settings {
     keys: { ...EMPTY.settings.keys, ...(s.keys ?? {}), ...(!s.keys && s.apiKey ? { gemini: s.apiKey } : {}) },
     models: { ...EMPTY.settings.models, ...(s.models ?? {}), ...(!s.models && s.model ? { gemini: s.model } : {}) },
     instagramLoggedIn: !!s.instagramLoggedIn,
-    // 1.5 had one on or off switch for pages.
-    autoStyles: s.autoStyles ?? (s.pages === false ? [] : ["kid"]),
+    // Up to 1.7 every new note also got a fun page. Now a note starts plain, and the reader picks more.
+    autoStyles: s.plainFirst ? (s.autoStyles ?? []) : [],
+    plainFirst: true,
+    theme: s.theme ?? "system",
     styleEdits: s.styleEdits ?? {},
     customStyles: s.customStyles ?? [],
     pageProvider: s.pageProvider,
@@ -69,6 +78,8 @@ type Store = Data & {
   renameFolder: (id: string, name: string) => void;
   deleteFolder: (id: string) => void;
   updateSettings: (s: Partial<Settings>) => void;
+  /** Books what an AI request used. Without a note it only counts in the total. */
+  book: (use: Usage, on?: { id: string; part: string; name: string }) => void;
   /** Builds a version of a note in a style. With ask, changes the page it already has. */
   makePage: (id: string, styleId: string, ask?: string) => void;
   removePage: (id: string, styleId: string) => void;
@@ -147,6 +158,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
   }, []);
 
+  const book = useCallback<Store["book"]>((use, on) => {
+    setData((d) => ({
+      ...d,
+      spent: addUse(d.spent, "", use),
+      items: on ? d.items.map((i) => (i.id === on.id ? { ...i, spend: { ...i.spend, [on.part]: addUse(i.spend?.[on.part], on.name, use) } } : i)) : d.items,
+    }));
+  }, []);
+
   const pump = useCallback(() => {
     const { items, settings } = dataRef.current;
     if (!settings.keys[settings.provider]) return;
@@ -161,7 +180,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       running.current.add(item.id);
       const startedAt = Date.now();
       patchItem(item.id, { status: "processing", error: undefined, retryAt: undefined });
-      summarizeItem(item, settings, (progress) => patchItem(item.id, { progress }))
+      summarizeItem(item, settings, (progress) => patchItem(item.id, { progress }), (u) => book(u, { id: item.id, part: "note", name: "Plain note" }))
         .then((result) => {
           patchItem(item.id, {
             status: "ready",
@@ -195,7 +214,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setTimeout(pump, 0);
         });
     }
-  }, [patchItem]);
+  }, [patchItem, book]);
 
   // Pages are built one at a time, after the notes. The plain note is readable the whole time.
   const pumpPages = useCallback(() => {
@@ -225,6 +244,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         style ?? { name: item.pages?.[styleId]?.name ?? "Page", prompt: "Keep the style of the page as it is." },
         settings,
         ask && old ? { page: old, ask } : undefined,
+        (u) => book(u, { id: item.id, part: styleId, name: style?.name ?? item.pages?.[styleId]?.name ?? "Page" }),
       );
       const now = dataRef.current.items.find((i) => i.id === item.id);
       const info = now?.pages?.[styleId];
@@ -244,7 +264,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         drawing.current = false;
         setTimeout(pumpPages, 0);
       });
-  }, [patchPage]);
+  }, [patchPage, book]);
 
   // Run the queue whenever the data changes or the app comes to the front.
   useEffect(() => {
@@ -454,9 +474,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // Notes in a deleted folder stay in Notes, with no folder.
           items: d.items.map((i) => (i.folderId === id ? { ...i, folderId: undefined } : i)),
         })),
+      book,
       updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
     }),
-    [data, loaded, addLink, addFile, patchItem, patchPage],
+    [data, loaded, addLink, addFile, patchItem, patchPage, book],
   );
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

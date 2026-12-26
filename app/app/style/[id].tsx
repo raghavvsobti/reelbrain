@@ -19,7 +19,7 @@ export default function EditStyle() {
   const t = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { settings, saveStyle, dropStyle } = useStore();
+  const { settings, saveStyle, dropStyle, book } = useStore();
   const isNew = id === "new";
   const from = isNew ? undefined : findStyle(settings, id);
   const original = DEFAULT_STYLES.find((d) => d.id === id);
@@ -36,7 +36,7 @@ export default function EditStyle() {
     setBusy(true);
     setError("");
     try {
-      const better = await improvePrompt(name, prompt, wish, settings);
+      const better = await improvePrompt(name, prompt, wish, settings, book);
       setBefore(prompt);
       setPrompt(better);
       setWish("");

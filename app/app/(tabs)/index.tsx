@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { askForNotifications } from "../../src/background";
 import { AUTO_RETRY_MINUTES, useStore } from "../../src/store";
+import { costLine } from "../../src/components/Cost";
 import { lift, space, useTheme } from "../../src/theme";
 import { PROVIDERS } from "../../src/providers";
 import { Button, Empty, Icon, Pill, SourceBadge, autoRetryLabel, statusLabel, styles } from "../../src/ui";
@@ -193,6 +194,7 @@ function InboxRow({
       <Text style={{ color: t.text, fontSize: 16, fontWeight: "700", lineHeight: 22 }} numberOfLines={2}>
         {item.result?.title ?? (item.kind === "file" ? (item.fileName ?? "Video file") : item.url)}
       </Text>
+      {item.status === "ready" && costLine(item) ? <Text style={{ color: t.muted, fontSize: 13, marginTop: space(1) }}>{costLine(item)}</Text> : null}
       {item.status !== "pending" && (
         <Text style={{ color, marginTop: space(1.5), lineHeight: 20 }} numberOfLines={3}>
           {item.status === "ready" ? (item.result?.summary ?? statusLabel(item)) : statusLabel(item)}

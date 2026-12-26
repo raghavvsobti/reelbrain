@@ -1,6 +1,7 @@
 import { PROMPT, parseSummary } from "./prompt";
 import type { ProviderInfo } from "./providers";
 import { ApiError, SummarizeError, failFromBody, failFromResponse, readJson } from "./retry";
+import { num, priced, speechCost, type Meter } from "./cost";
 import type { Summary } from "./types";
 
 /** Whisper-style endpoints reject audio files above 25 MB. */
@@ -13,10 +14,11 @@ export async function chatSummary(
   p: ProviderInfo,
   apiKey: string,
   model: string,
+  spent: Meter,
   content: string,
   source: Summary["source"] = "video",
 ): Promise<Summary> {
-  return parseSummary(await chatText(p, apiKey, model, PROMPT, content, { json: true, maxTokens: 4000, temperature: 0.3 }), source);
+  return parseSummary(await chatText(p, apiKey, model, spent, PROMPT, content, { json: true, maxTokens: 4000, temperature: 0.3 }), source);
 }
 
 /** Sends one system prompt and one message. Returns the reply as text. */
@@ -24,17 +26,19 @@ export function chatText(
   p: ProviderInfo,
   apiKey: string,
   model: string,
+  spent: Meter,
   system: string,
   content: string,
   o: ChatOptions,
 ): Promise<string> {
-  return p.kind === "anthropic" ? anthropicChat(p, apiKey, model, system, content, o) : openaiChat(p, apiKey, model, system, content, o);
+  return p.kind === "anthropic" ? anthropicChat(p, apiKey, model, spent, system, content, o) : openaiChat(p, apiKey, model, spent, system, content, o);
 }
 
 async function openaiChat(
   p: ProviderInfo,
   apiKey: string,
   model: string,
+  spent: Meter,
   system: string,
   content: string,
   o: ChatOptions,
@@ -68,6 +72,12 @@ async function openaiChat(
   if (!res.ok) return failFromResponse(p.short, res, { model });
 
   const data = await readJson(res, p.short);
+  const u = data?.usage;
+  if (u) {
+    const use = priced(p.id, model, num(u.prompt_tokens), num(u.completion_tokens));
+    // OpenRouter says what it charged.
+    spent(p.id === "openrouter" && typeof u.cost === "number" ? { ...use, usd: u.cost } : use);
+  }
   const text: string | undefined = data?.choices?.[0]?.message?.content;
   if (!text) throw new ApiError(502, `${p.short} returned nothing.`);
   return text;
@@ -77,6 +87,7 @@ async function anthropicChat(
   p: ProviderInfo,
   apiKey: string,
   model: string,
+  spent: Meter,
   system: string,
   content: string,
   o: ChatOptions,
@@ -95,6 +106,7 @@ async function anthropicChat(
   if (!res.ok) return failFromResponse(p.short, res, { model });
 
   const data = await readJson(res, p.short);
+  if (data?.usage) spent(priced(p.id, model, num(data.usage.input_tokens), num(data.usage.output_tokens)));
   const text = (data?.content ?? [])
     .filter((b: { type: string }) => b.type === "text")
     .map((b: { text: string }) => b.text)
@@ -107,6 +119,7 @@ async function anthropicChat(
 export async function transcribeAudio(
   p: ProviderInfo,
   apiKey: string,
+  spent: Meter,
   fileUri: string,
   name = "reel.mp4",
   mime = "video/mp4",
@@ -116,7 +129,8 @@ export async function transcribeAudio(
   // React Native uploads a file from its URI when given this shape.
   form.append("file", { uri: fileUri, name, type: mime } as unknown as Blob);
   form.append("model", p.transcribeModel);
-  form.append("response_format", "json");
+  // The long form also gives the length of the audio, which is what gets billed.
+  form.append("response_format", "verbose_json");
 
   const res = await fetch(`${p.baseUrl}/audio/transcriptions`, {
     method: "POST",
@@ -125,6 +139,7 @@ export async function transcribeAudio(
   });
   if (!res.ok) return failFromResponse(p.short, res);
   const data = await readJson(res, p.short);
+  spent({ input: 0, output: 0, usd: speechCost(num(data?.duration)) });
   if (data?.text === undefined) throw new SummarizeError(`${p.short} returned no transcript.`);
   return String(data.text).trim();
 }

@@ -9,6 +9,7 @@ import { allStyles, findStyle } from "../styles";
 import { lift, radius, space, useTheme } from "../theme";
 import type { Item } from "../types";
 import { Button, Chip, Icon, IconButton, confirmAction, styles, type IconName } from "../ui";
+import { Cost } from "./Cost";
 import { PageView } from "./PageView";
 
 const PLAIN = "plain";
@@ -156,24 +157,25 @@ export function NoteVersions({ item, review = false, onFull, children }: Props) 
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={ready ? "Ask AI to change this" : "Make a new version"}
+            accessibilityLabel={ready ? "Ask AI to change this" : "Choose a note type"}
             onPress={() => setSheet(ready ? "change" : "versions")}
             style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 7, height: 44, paddingHorizontal: space(4), borderRadius: 22, backgroundColor: t.accent, opacity: pressed ? 0.8 : 1 })}
           >
             <Icon name="sparkles" size={17} color={t.accentText} />
-            {!(ready && narrow) && <Text style={{ color: t.accentText, fontSize: 15, fontWeight: "700" }}>{ready ? "Change" : "New version"}</Text>}
+            {!(ready && narrow) && <Text style={{ color: t.accentText, fontSize: 15, fontWeight: "700" }}>{ready ? "Change" : "Note types"}</Text>}
           </Pressable>
           {ready && <IconButton name="ellipsis-vertical" label="More" onPress={() => setSheet("more")} />}
         </View>
       </Animated.View>
 
-      <Sheet open={sheet === "versions"} title="Read it your way" onClose={() => setSheet(null)}>
+      <Sheet open={sheet === "versions"} title="Choose a note type" onClose={() => setSheet(null)}>
         <VersionList item={item} current={id} onPick={pick} onMake={make} onLeave={() => setSheet(null)} />
       </Sheet>
       <Sheet open={sheet === "change"} title={`Change ${nameOf(id)}`} onClose={() => setSheet(null)}>
         <ChangeBox onSend={(ask) => make(id, ask)} />
       </Sheet>
       <Sheet open={sheet === "more"} title={nameOf(id)} onClose={() => setSheet(null)}>
+        <Cost item={item} />
         <MenuRow icon="refresh" label="Make it again" onPress={() => confirmAction(`Make ${nameOf(id)} again?`, "The AI starts over. The current page goes away.", "Make again", () => make(id))} />
         {findStyle(settings, id) && (
           <MenuRow
@@ -224,7 +226,7 @@ function VersionList({ item, current, onPick, onMake, onLeave }: { item: Item; c
     router.push({ pathname: "/style/[id]", params: { id } });
   };
   const rows = [
-    { id: PLAIN, name: "Plain note", icon: "document-text-outline", about: "The full note, no pictures" },
+    { id: PLAIN, name: "Plain note", icon: "document-text-outline", about: "Always here. The full note, no pictures." },
     ...known,
     // Pages whose style is gone from Settings stay readable.
     ...Object.keys(pages).filter((k) => !known.some((s) => s.id === k)).map((k) => ({ id: k, name: pages[k].name, icon: "document-outline", about: "" })),

@@ -77,7 +77,7 @@ export function allStyles(s: Settings): NoteStyle[] {
 
 export const findStyle = (s: Settings, id: string) => allStyles(s).find((x) => x.id === id);
 export const isBuiltIn = (id: string) => DEFAULT_STYLES.some((d) => d.id === id);
-export const autoStyles = (s: Settings) => (s.autoStyles ?? ["kid"]).filter((id) => findStyle(s, id));
+export const autoStyles = (s: Settings) => (s.autoStyles ?? []).filter((id) => findStyle(s, id));
 
 /** Asks the AI to rewrite a style prompt. */
 export const IMPROVE_PROMPT = `You improve the instructions a person gives to an AI that turns video notes into web pages.

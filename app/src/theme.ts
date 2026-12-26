@@ -1,4 +1,6 @@
+import { createContext, useContext } from "react";
 import { Platform, useColorScheme, type ViewStyle } from "react-native";
+import type { ThemeMode } from "./types";
 
 const light = {
   bg: "#FAF7F2",
@@ -45,8 +47,17 @@ const dark: typeof light = {
 
 export type Theme = typeof light;
 
+/** The choice from Settings. "system" follows the phone. */
+export const ThemeChoice = createContext<ThemeMode>("system");
+
+export function useDark(): boolean {
+  const phone = useColorScheme();
+  const choice = useContext(ThemeChoice);
+  return choice === "system" ? phone === "dark" : choice === "dark";
+}
+
 export function useTheme(): Theme {
-  return useColorScheme() === "dark" ? dark : light;
+  return useDark() ? dark : light;
 }
 
 export const space = (n: number) => n * 4;

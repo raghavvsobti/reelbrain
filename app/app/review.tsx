@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NoteVersions } from "../src/components/NoteVersions";
+import { Cost } from "../src/components/Cost";
 import { useStore } from "../src/store";
 import { space, useTheme } from "../src/theme";
 import { Button, Chip, Empty, SummaryView, styles } from "../src/ui";
@@ -80,7 +81,10 @@ export default function Review() {
       <NoteVersions key={item.id} item={item} review onFull={setFull}>
       <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: space(24) }}>
         {item.result ? (
-          <SummaryView summary={item.result} url={item.kind === "file" ? "" : item.url} />
+          <>
+            <SummaryView summary={item.result} url={item.kind === "file" ? "" : item.url} />
+            <Cost item={item} />
+          </>
         ) : (
           <Text style={{ color: t.muted }}>This one is no longer ready.</Text>
         )}

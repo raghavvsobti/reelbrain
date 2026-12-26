@@ -2,7 +2,7 @@
   "expo": {
     "name": "Reelbrain",
     "slug": "reelbrain",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "scheme": "reelbrain",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -21,7 +21,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 19
+      "versionCode": 20
     },
     "web": {
       "favicon": "./assets/favicon.png",

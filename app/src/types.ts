@@ -40,11 +40,19 @@ export type Item = {
   result?: Summary;
   /** How long the last summary took, for the "Took 12 s" line. */
   tookMs?: number;
+  /** Tokens and money the AI used for this note: one entry for the note, one for each version. */
+  spend?: Record<string, Spend>;
   folderId?: string;
   savedAt?: number;
   /** The versions the AI built from this note, by style id. The pages themselves are stored under their own keys. */
   pages?: Record<string, PageInfo>;
 };
+
+/** One AI request. usd is missing when the price of the model is not known. */
+export type Usage = { input: number; output: number; usd?: number };
+
+/** Requests added up. unpriced means some had no known price. */
+export type Spend = { name: string; calls: number; input: number; output: number; usd: number; unpriced?: boolean };
 
 export type PageInfo = {
   state: "queued" | "building" | "ready" | "failed";
@@ -72,14 +80,20 @@ export type Folder = { id: string; name: string; createdAt: number };
 
 export type ProviderId = "gemini" | "groq" | "openrouter" | "mistral" | "openai" | "anthropic";
 
+export type ThemeMode = "system" | "light" | "dark";
+
 export type Settings = {
   provider: ProviderId;
   keys: Record<ProviderId, string>;
   models: Record<ProviderId, string>;
   /** True after the user logs in to Instagram inside the app. The cookies stay in the phone's WebView. */
   instagramLoggedIn?: boolean;
-  /** Styles to build for every new note, by id. Missing means the fun page. */
+  /** Styles to build for every new note, by id. Missing means none: every note starts as a plain note. */
   autoStyles?: string[];
+  /** Set once the old automatic fun page is switched off. */
+  plainFirst?: boolean;
+  /** Light, dark, or the same as the phone. */
+  theme?: ThemeMode;
   /** Changes to the built-in styles, by id. */
   styleEdits?: Record<string, Partial<NoteStyle>>;
   /** Styles the person made. */

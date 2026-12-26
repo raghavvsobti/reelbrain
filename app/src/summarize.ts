@@ -11,6 +11,7 @@ import type { InstagramMedia } from "./instagram";
 import { detectPlatform, youtubeWatchUrl } from "./links";
 import { PROVIDERS, PROVIDER_IDS, type ProviderInfo } from "./providers";
 import { ApiError, OFFLINE_MESSAGE, SummarizeError, describeFailure, isNetworkError, isRetryable, withRetry } from "./retry";
+import type { Meter } from "./cost";
 import type { Item, NoteStyle, Settings, Summary } from "./types";
 import { fetchYoutubeTranscript } from "./youtube";
 
@@ -33,6 +34,7 @@ export async function summarizeItem(
   item: Item,
   settings: Settings,
   onStatus: Status = () => {},
+  spent: Meter = () => {},
 ): Promise<Summary> {
   const provider = PROVIDERS[settings.provider];
   const key = settings.keys[settings.provider];
@@ -49,15 +51,15 @@ export async function summarizeItem(
       size: item.fileSize ?? 0,
     };
     return provider.kind === "gemini"
-      ? geminiFromFile(video, key, model, onStatus)
-      : textFromFile(provider, settings, video, key, model, onStatus);
+      ? geminiFromFile(video, key, model, onStatus, spent)
+      : textFromFile(provider, settings, video, key, model, onStatus, spent);
   }
 
   const url = item.url;
   if (detectPlatform(url) === "other") throw new SummarizeError("Only YouTube and Instagram links work for now.");
   return provider.kind === "gemini"
-    ? viaGemini(url, key, model, onStatus)
-    : viaText(provider, settings, url, key, model, onStatus);
+    ? viaGemini(url, key, model, onStatus, spent)
+    : viaText(provider, settings, url, key, model, onStatus, spent);
 }
 
 /**
@@ -99,7 +101,7 @@ export function pageMaker(settings: Settings): ProviderInfo {
 }
 
 /** One text request to the AI that builds pages, with retries. */
-async function askMaker<T>(settings: Settings, system: string, input: string, maxTokens: number, read: (reply: string) => T): Promise<T> {
+async function askMaker<T>(settings: Settings, spent: Meter, system: string, input: string, maxTokens: number, read: (reply: string) => T): Promise<T> {
   const p = pageMaker(settings);
   const key = settings.keys[p.id];
   if (!key) throw new SummarizeError(`Add your ${p.short} key in Settings first.`);
@@ -109,8 +111,8 @@ async function askMaker<T>(settings: Settings, system: string, input: string, ma
     async (m) =>
       read(
         p.kind === "gemini"
-          ? await geminiText(key, m, system, input)
-          : await chatText(p, key, m, system, input, { maxTokens, temperature: 0.8 }),
+          ? await geminiText(key, m, spent, system, input)
+          : await chatText(p, key, m, spent, system, input, { maxTokens, temperature: 0.8 }),
       ),
     () => {},
   );
@@ -123,15 +125,16 @@ export function buildPage(
   style: Pick<NoteStyle, "name" | "prompt">,
   settings: Settings,
   change?: { page: string; ask: string },
+  spent: Meter = () => {},
 ): Promise<string> {
   const text = summaryToText(note, url);
-  return askMaker(settings, pagePrompt(style), change ? changeInput(text, change.page, change.ask) : pageInput(text), 12000, cleanPage);
+  return askMaker(settings, spent, pagePrompt(style), change ? changeInput(text, change.page, change.ask) : pageInput(text), 12000, cleanPage);
 }
 
 /** Has the AI rewrite a style prompt. wish is what the person wants changed, if anything. */
-export function improvePrompt(name: string, prompt: string, wish: string, settings: Settings): Promise<string> {
+export function improvePrompt(name: string, prompt: string, wish: string, settings: Settings, spent: Meter = () => {}): Promise<string> {
   const input = [`Style name: ${name || "My style"}`, "", "Their instructions:", prompt.trim() || "(none yet)", ...(wish.trim() ? ["", `The change they want: ${wish.trim()}`] : [])].join("\n");
-  return askMaker(settings, IMPROVE_PROMPT, input, 1500, (r) => {
+  return askMaker(settings, spent, IMPROVE_PROMPT, input, 1500, (r) => {
     const t = cleanPrompt(r);
     if (t.length < 20) throw new ApiError(502, "The model returned nothing useful.");
     return t;
@@ -145,7 +148,7 @@ function igContext(media: InstagramMedia): string {
 
 // ---------- Gemini: watches the video ----------
 
-async function viaGemini(url: string, key: string, model: string, onStatus: Status): Promise<Summary> {
+async function viaGemini(url: string, key: string, model: string, onStatus: Status, spent: Meter): Promise<Summary> {
   const p = PROVIDERS.gemini;
 
   if (detectPlatform(url) === "youtube") {
@@ -155,7 +158,7 @@ async function viaGemini(url: string, key: string, model: string, onStatus: Stat
     const extra = contextText(await fetchYoutubeContext(new URL(watch).searchParams.get("v") ?? ""));
     const parts: object[] = [{ file_data: { file_uri: watch } }, ...(extra ? [{ text: extra }] : [])];
     onStatus("Sending the video to Gemini…");
-    return runWithFallback(p, model, (m) => geminiGenerate(key, m, parts), onStatus);
+    return runWithFallback(p, model, (m) => geminiGenerate(key, m, spent, parts), onStatus);
   }
 
   onStatus("Fetching the Reel…");
@@ -184,12 +187,12 @@ async function viaGemini(url: string, key: string, model: string, onStatus: Stat
   if (parts) {
     onStatus("Sending the Reel to Gemini…");
     const input = parts;
-    return runWithFallback(p, model, (m) => geminiGenerate(key, m, input), onStatus);
+    return runWithFallback(p, model, (m) => geminiGenerate(key, m, spent, input), onStatus);
   }
   if (media.caption) {
     onStatus("Using the caption…");
     const text = `Only the caption and comments of this Instagram post are available.\n\n${igContext(media)}`;
-    return runWithFallback(p, model, (m) => geminiGenerate(key, m, [{ text }], "caption"), onStatus);
+    return runWithFallback(p, model, (m) => geminiGenerate(key, m, spent, [{ text }], "caption"), onStatus);
   }
   throw new SummarizeError(reason || NO_MEDIA);
 }
@@ -222,8 +225,8 @@ const NO_EAR = (p: ProviderInfo) =>
   `${p.short} reads text only. It cannot hear video. Add a free Gemini key in Settings. Reelbrain uses it to listen, then ${p.short} writes the notes.`;
 
 /** Turns a stored video into text with the given ear. */
-async function listen(ear: Ear, uri: string, name: string, mime: string, onStatus: Status): Promise<string> {
-  if (!ear.model) return transcribeAudio(ear.p, ear.key, uri, name, mime);
+async function listen(ear: Ear, uri: string, name: string, mime: string, onStatus: Status, spent: Meter): Promise<string> {
+  if (!ear.model) return transcribeAudio(ear.p, ear.key, spent, uri, name, mime);
 
   const size = await videoSize(uri);
   let part: object;
@@ -235,7 +238,7 @@ async function listen(ear: Ear, uri: string, name: string, mime: string, onStatu
     part = { file_data: { mime_type: up.mimeType, file_uri: up.uri } };
   }
   onStatus("Gemini is listening…");
-  return geminiWatch(ear.key, ear.model, part);
+  return geminiWatch(ear.key, ear.model, spent, part);
 }
 
 async function viaText(
@@ -245,6 +248,7 @@ async function viaText(
   key: string,
   model: string,
   onStatus: Status,
+  spent: Meter,
 ): Promise<Summary> {
   if (Platform.OS === "web") throw new SummarizeError(`${p.short} works in the phone app only. Use Gemini in the browser.`);
 
@@ -267,7 +271,7 @@ async function viaText(
       const why = e instanceof Error ? e.message : "Captions failed.";
       if (!gKey) throw new SummarizeError(`${why} Add a free Gemini key in Settings. Reelbrain uses it for YouTube when captions fail.`);
       onStatus("No captions. Gemini is watching the video…");
-      return viaGemini(url, gKey, settings.models.gemini || PROVIDERS.gemini.defaultModel, onStatus);
+      return viaGemini(url, gKey, settings.models.gemini || PROVIDERS.gemini.defaultModel, onStatus, spent);
     }
     let content = [
       t.title ? `Video title: ${t.title}` : "",
@@ -282,7 +286,7 @@ async function viaText(
     const extra = contextText(await extraP);
     if (extra) content += `\n\n${extra}`;
     onStatus(`Summarizing with ${p.short}…`);
-    return runWithFallback(p, model, (m) => chatSummary(p, key, m, content), onStatus);
+    return runWithFallback(p, model, (m) => chatSummary(p, key, m, spent, content), onStatus);
   }
 
   onStatus("Fetching the Reel…");
@@ -293,7 +297,7 @@ async function viaText(
   let reason = "";
   if (media.videoUrl && ear) {
     try {
-      words = await transcribeReel(ear, media.videoUrl, onStatus);
+      words = await transcribeReel(ear, media.videoUrl, onStatus, spent);
     } catch (e) {
       if (e instanceof SkipMedia) reason = e.message;
       else throw e;
@@ -307,17 +311,17 @@ async function viaText(
     const extra = igContext(media);
     const content = ["Spoken audio transcript:", words, ...(extra ? ["", extra] : [])].join("\n");
     onStatus(`Summarizing with ${p.short}…`);
-    return runWithFallback(p, model, (m) => chatSummary(p, key, m, content), onStatus);
+    return runWithFallback(p, model, (m) => chatSummary(p, key, m, spent, content), onStatus);
   }
   if (media.caption) {
     onStatus("No speech found. Using the caption…");
     const content = `Only the caption and comments of this Instagram post are available.\n\n${igContext(media)}`;
-    return runWithFallback(p, model, (m) => chatSummary(p, key, m, content, "caption"), onStatus);
+    return runWithFallback(p, model, (m) => chatSummary(p, key, m, spent, content, "caption"), onStatus);
   }
   throw new SummarizeError(reason || "No speech or caption found in this Reel. Try Gemini. It watches the video.");
 }
 
-async function transcribeReel(ear: Ear, videoUrl: string, onStatus: Status): Promise<string> {
+async function transcribeReel(ear: Ear, videoUrl: string, onStatus: Status, spent: Meter): Promise<string> {
   // Loaded here so the web build never touches the native file system.
   const fs = await import("expo-file-system");
   const dest = new fs.File(fs.Paths.cache, `reel-${Date.now()}.mp4`);
@@ -335,7 +339,7 @@ async function transcribeReel(ear: Ear, videoUrl: string, onStatus: Status): Pro
       throw new SkipMedia(`This Reel is over the ${Math.round(ear.maxBytes / 1048576)} MB limit of ${ear.p.short}.`);
     onStatus("Transcribing the audio…");
     return await withRetry(
-      () => listen(ear, file.uri, "reel.mp4", "video/mp4", onStatus),
+      () => listen(ear, file.uri, "reel.mp4", "video/mp4", onStatus, spent),
       (n, of, e) => onStatus(`${ear.p.short} is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {
@@ -360,7 +364,7 @@ function busyError(p: ProviderInfo, e: unknown): SummarizeError {
 
 // ---------- A video file the person shared or picked ----------
 
-async function geminiFromFile(v: LocalVideo, key: string, model: string, onStatus: Status): Promise<Summary> {
+async function geminiFromFile(v: LocalVideo, key: string, model: string, onStatus: Status, spent: Meter): Promise<Summary> {
   const p = PROVIDERS.gemini;
   if (v.size > MAX_VIDEO_BYTES) throw new SummarizeError("This video is over 100 MB. Trim it, then share it again.");
 
@@ -390,7 +394,7 @@ async function geminiFromFile(v: LocalVideo, key: string, model: string, onStatu
   }
 
   onStatus("Gemini is watching the video…");
-  return runWithFallback(p, model, (m) => geminiGenerate(key, m, [part]), onStatus);
+  return runWithFallback(p, model, (m) => geminiGenerate(key, m, spent, [part]), onStatus);
 }
 
 async function textFromFile(
@@ -400,6 +404,7 @@ async function textFromFile(
   key: string,
   model: string,
   onStatus: Status,
+  spent: Meter,
 ): Promise<Summary> {
   if (Platform.OS === "web") throw new SummarizeError(`${p.short} works in the phone app only. Use Gemini in the browser.`);
   const ear = findEar(p, settings);
@@ -411,7 +416,7 @@ async function textFromFile(
   let words: string;
   try {
     words = await withRetry(
-      () => listen(ear, v.uri, v.name, v.mime, onStatus),
+      () => listen(ear, v.uri, v.name, v.mime, onStatus, spent),
       (n, of, e) => onStatus(`${ear.p.short} is busy (${describeFailure(e)}). Retry ${n} of ${of}…`),
     );
   } catch (e) {
@@ -423,7 +428,7 @@ async function textFromFile(
 
   onStatus(`Summarizing with ${p.short}…`);
   const content = `Video file: ${v.name}\n\nSpoken audio transcript:\n${words}`;
-  return runWithFallback(p, model, (m) => chatSummary(p, key, m, content), onStatus);
+  return runWithFallback(p, model, (m) => chatSummary(p, key, m, spent, content), onStatus);
 }
 
 export { discardVideo };

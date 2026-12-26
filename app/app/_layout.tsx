@@ -1,12 +1,12 @@
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
-import { useEffect, useRef } from "react";
-import { Platform } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Appearance, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { InstagramFetcher } from "../src/components/InstagramFetcher";
 import { StoreProvider, useStore } from "../src/store";
-import { useTheme } from "../src/theme";
+import { ThemeChoice, useDark, useTheme } from "../src/theme";
 
 function ShareCatcher() {
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
@@ -46,11 +46,22 @@ function ShareCatcher() {
   return null;
 }
 
+/** Hands the light or dark choice to every screen, and to the parts Android draws: alerts and the keyboard. */
+function Themed({ children }: { children: ReactNode }) {
+  const { settings, loaded } = useStore();
+  const mode = settings.theme ?? "system";
+  useEffect(() => {
+    if (loaded && Platform.OS !== "web") Appearance.setColorScheme(mode === "system" ? "unspecified" : mode);
+  }, [mode, loaded]);
+  return <ThemeChoice.Provider value={mode}>{children}</ThemeChoice.Provider>;
+}
+
 function AppStack() {
   const t = useTheme();
+  const dark = useDark();
   return (
     <>
-      <StatusBar style="auto" />
+      <StatusBar style={dark ? "light" : "dark"} />
       <ShareCatcher />
       {Platform.OS !== "web" && <InstagramFetcher />}
       <Stack
@@ -82,7 +93,9 @@ export default function RootLayout() {
     <ShareIntentProvider options={{ disabled: Platform.OS === "web", resetOnBackground: true }}>
       <SafeAreaProvider>
         <StoreProvider>
-          <AppStack />
+          <Themed>
+            <AppStack />
+          </Themed>
         </StoreProvider>
       </SafeAreaProvider>
     </ShareIntentProvider>
