@@ -11,16 +11,44 @@ import { SummarizeError } from "./retry";
 export const UA =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 
-export type InstagramMedia = { videoUrl?: string; caption?: string; comments?: PostComment[] };
+export type Slide = { kind: "picture" | "video"; url: string };
+
+/** A Reel has a videoUrl. A post with pictures has slides, in order. */
+export type InstagramMedia = { videoUrl?: string; slides?: Slide[]; caption?: string; comments?: PostComment[]; /** Slides may be missing. */ partial?: boolean };
+
+/** Every picture and video of a post, in order. Reads both shapes Instagram uses. */
+export function slidesOf(media: any): Slide[] {
+  const kids: any[] = media?.carousel_media?.length ? media.carousel_media : (media?.edge_sidecar_to_children?.edges?.map((e: any) => e.node) ?? [media]);
+  return kids.map(slideOf).filter((x): x is Slide => !!x);
+}
+
+function slideOf(n: any): Slide | null {
+  // The smallest video is plenty for an AI and stays under the size limit.
+  const video = [...(n?.video_versions ?? [])].filter((v) => v?.url).sort((a, b) => (a.width ?? 0) - (b.width ?? 0))[0]?.url ?? n?.video_url;
+  if (video) return { kind: "video", url: video };
+  // Small print needs about 1000 pixels. More only costs time.
+  const sizes = [...(n?.image_versions2?.candidates ?? [])].filter((v) => v?.url).sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
+  const picture = (sizes.find((v) => (v.width ?? 0) >= 1000) ?? sizes[sizes.length - 1])?.url ?? n?.display_url;
+  return picture ? { kind: "picture", url: picture } : null;
+}
+
+/** One video alone is a Reel. Anything else is a set of slides. */
+function shape(slides: Slide[]): Pick<InstagramMedia, "videoUrl" | "slides"> {
+  if (!slides.length) return {};
+  return slides.length === 1 && slides[0].kind === "video" ? { videoUrl: slides[0].url } : { slides };
+}
 
 /** Finds the video URL and caption for a Reel. Downloading is left to the caller. */
 export async function resolveInstagram(url: string): Promise<InstagramMedia> {
   if (RNPlatform.OS === "web")
     throw new SummarizeError("Instagram links work in the phone app only. Browsers block them.");
-  const code = instagramShortcode(url);
+  const isPost = /instagram\.com\/(?:[\w.]+\/)?(?:share\/)?p\//i.test(url);
+  const code = /\/share\//i.test(url) ? await followShare(url) : instagramShortcode(url);
   if (!code) throw new SummarizeError("This Instagram link has no post ID.");
 
   let videoUrl: string | undefined;
+  let slides: Slide[] | undefined;
+  let cover: string | undefined;
   let caption: string | undefined;
   let comments: PostComment[] = [];
   const notes: string[] = [];
@@ -29,12 +57,15 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
   // 0. Open the Reel in the app's own browser view. It uses the user's Instagram login when there is one.
   if (hasInstagramWebView()) {
     try {
-      const seen = await fetchReelInWebView(code, shortcodeToMediaId(code));
+      const seen = await fetchReelInWebView(code, shortcodeToMediaId(code), isPost);
       loggedIn = !!seen.loggedIn;
+      const found = seen.media ? shape(slidesOf(seen.media)) : {};
+      if (found.slides || found.videoUrl) return { ...found, caption: seen.caption, comments: seen.comments };
+      cover = seen.cover;
       if (seen.videoUrl) return { videoUrl: seen.videoUrl, caption: seen.caption, comments: seen.comments };
       caption = seen.caption;
       comments = seen.comments ?? [];
-      notes.push(seen.loginWall ? "login needed" : "no video found in the page");
+      notes.push(seen.loginWall ? "login needed" : "nothing found in the page");
     } catch (e) {
       notes.push(e instanceof Error ? e.message : "in-app view failed");
     }
@@ -44,6 +75,7 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
   try {
     const media = await instagramGraphql(code);
     videoUrl = media.videoUrl;
+    slides = media.slides;
     caption = caption ?? media.caption;
     if (media.comments?.length) comments = media.comments;
   } catch (e) {
@@ -51,7 +83,7 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
   }
 
   // 2. Fallback: the public embed page.
-  const pages = videoUrl
+  const pages = videoUrl || slides
     ? []
     : [`https://www.instagram.com/reel/${code}/embed/captioned/`, `https://www.instagram.com/p/${code}/`];
 
@@ -68,11 +100,21 @@ export async function resolveInstagram(url: string): Promise<InstagramMedia> {
     }
   }
 
+  if (slides) return { slides, caption, comments };
+  // Better one slide with a warning than nothing.
+  if (!videoUrl && isPost && loggedIn && cover) return { slides: [{ kind: "picture", url: cover }], caption, comments, partial: true };
   if (!videoUrl && !loggedIn)
-    throw new SummarizeError("Instagram wants a login for this Reel. Open Settings and tap Log in to Instagram. Then tap Retry.");
+    throw new SummarizeError("Instagram wants a login for this post. Open Settings and tap Log in to Instagram. Then tap Retry.");
   if (!videoUrl && !caption && notes.length)
     throw new SummarizeError(`Instagram blocked this post (${notes.join("; ")}). Tap Retry in a minute.`);
   return { videoUrl, caption, comments };
+}
+
+/** Links from "Copy link" can hold a stand-in code. Instagram sends the phone on to the real address. */
+async function followShare(url: string): Promise<string | null> {
+  const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" } });
+  const real = res.url && !/\/share\//i.test(res.url) ? decodeURIComponent(res.url) : (await res.text()).match(/<(?:meta[^>]+og:url|link[^>]+canonical)[^>]+(?:content|href)="([^"]+)"/i)?.[1];
+  return real && !/\/share\//i.test(real) ? instagramShortcode(real) : null;
 }
 
 const IG_APP_ID = "936619743392459";
@@ -87,8 +129,6 @@ export function shortcodeToMediaId(code: string): string {
   for (const ch of core) id = id * BigInt(64) + BigInt(SHORTCODE_CHARS.indexOf(ch));
   return id.toString();
 }
-
-type IgVersion = { url: string; width?: number; height?: number };
 
 async function instagramGraphql(code: string): Promise<InstagramMedia> {
   const mediaId = shortcodeToMediaId(code);
@@ -142,14 +182,6 @@ async function instagramGraphql(code: string): Promise<InstagramMedia> {
   const media = json?.data?.xig_polaris_media?.if_not_gated_logged_out;
   if (!media) throw new Error("empty response, post may be private");
 
-  // Carousel posts keep videos in their children.
-  const node =
-    media.video_versions?.length
-      ? media
-      : (media.carousel_media ?? []).find((m: { video_versions?: IgVersion[] }) => m.video_versions?.length);
-  const versions: IgVersion[] = node?.video_versions ?? [];
-  // Smallest file is plenty for Gemini and stays under the inline limit.
-  const pick = [...versions].sort((a, b) => (a.width ?? 0) - (b.width ?? 0))[0];
   const caption: string | undefined = media.caption?.text || undefined;
   // Logged-out answers sometimes carry a few preview comments.
   const raw: any[] = media.preview_comments ?? media.comments ?? media.edge_media_to_parent_comment?.edges?.map((e: any) => e.node) ?? [];
@@ -161,7 +193,7 @@ async function instagramGraphql(code: string): Promise<InstagramMedia> {
       likes: Number(c.comment_like_count ?? c.edge_liked_by?.count ?? 0),
       byCreator: !!owner && (c.user?.username ?? c.owner?.username) === owner,
     }));
-  return { videoUrl: pick?.url, caption, comments };
+  return { ...shape(slidesOf(media)), caption, comments };
 }
 
 function findVideoUrl(html: string): string | undefined {

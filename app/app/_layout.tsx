@@ -10,7 +10,7 @@ import { ThemeChoice, useDark, useTheme } from "../src/theme";
 
 function ShareCatcher() {
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
-  const { loaded, addLink, addFile } = useStore();
+  const { loaded, addShared, addFile, addPictures } = useStore();
   const router = useRouter();
   const handling = useRef(false);
 
@@ -29,19 +29,25 @@ function ShareCatcher() {
 
     const files = shareIntent.files ?? [];
     if (files.length) {
-      // A video shared from the gallery or a file manager.
-      Promise.all(
-        files.map((f) => addFile({ uri: f.path, name: f.fileName, mime: f.mimeType, size: f.size })),
-      ).then((results) => {
-        const added = results.filter((r) => r.ok).length;
-        if (added) finish({ ok: true, reason: added > 1 ? `${added} videos added.` : undefined });
-        else finish(results[0] ?? { ok: false, reason: "Could not read that video." });
-      });
+      // Shared from the gallery, a file manager or a screenshot. Pictures shared together are one post, so they make one note.
+      const isPicture = (f: (typeof files)[number]) => f.mimeType?.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.fileName ?? "");
+      const pictures = files.filter(isPicture);
+      const videos = files.filter((f) => !isPicture(f));
+      Promise.all([
+        ...(pictures.length ? [addPictures(pictures.map((f) => ({ uri: f.path, name: f.fileName, mime: f.mimeType })), shareIntent.text ?? undefined)] : []),
+        ...videos.map((f) => addFile({ uri: f.path, name: f.fileName, mime: f.mimeType, size: f.size })),
+      ])
+        .then((results) => {
+          const added = results.filter((r) => r.ok);
+          if (added.length) finish({ ok: true, reason: added.length > 1 ? `${added.length} notes on the way.` : added[0].reason });
+          else finish(results[0] ?? { ok: false, reason: "Could not read that file." });
+        })
+        .catch(() => finish({ ok: false, reason: "Could not read that file." }));
       return;
     }
-    // A link shared from Instagram or YouTube.
-    finish(addLink(shareIntent.webUrl ?? shareIntent.text ?? ""));
-  }, [loaded, hasShareIntent, shareIntent, addLink, addFile, resetShareIntent, router]);
+    // A link, or the words of a post.
+    finish(addShared(shareIntent.text || shareIntent.webUrl || ""));
+  }, [loaded, hasShareIntent, shareIntent, addShared, addFile, addPictures, resetShareIntent, router]);
 
   return null;
 }

@@ -8,13 +8,13 @@ import { AUTO_RETRY_MINUTES, useStore } from "../../src/store";
 import { costLine } from "../../src/components/Cost";
 import { lift, space, useTheme } from "../../src/theme";
 import { PROVIDERS } from "../../src/providers";
-import { Button, Empty, Icon, Pill, SourceBadge, autoRetryLabel, statusLabel, styles } from "../../src/ui";
+import { Button, Empty, Icon, Pill, SourceBadge, autoRetryLabel, statusLabel, styles, type IconName } from "../../src/ui";
 import type { Item } from "../../src/types";
 
 export default function Inbox() {
   const t = useTheme();
   const router = useRouter();
-  const { items, addLink, addFile, retry, retryFailed, remove, settings } = useStore();
+  const { items, addShared, addFile, addPictures, retry, retryFailed, remove, settings } = useStore();
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -30,7 +30,7 @@ export default function Inbox() {
 
   const add = async (value?: string) => {
     const input = value ?? text;
-    const res = addLink(input);
+    const res = addShared(input);
     setMsg(res.reason ?? (res.ok ? "Added." : null));
     if (res.ok) setText("");
   };
@@ -47,6 +47,16 @@ export default function Inbox() {
     );
     const added = results.filter((r) => r.ok).length;
     setMsg(added ? `${added} ${added === 1 ? "video" : "videos"} added.` : (results[0]?.reason ?? "Nothing added."));
+  };
+
+  const pickPictures = async () => {
+    const res = await DocumentPicker.getDocumentAsync({ type: "image/*", multiple: true, copyToCacheDirectory: true });
+    if (res.canceled) return;
+    setMsg("Adding the pictures…");
+    // Pickers hand files back in any order. Screenshots carry the time in their name, so sorting puts slides in order.
+    const files = [...res.assets].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const added = await addPictures(files.map((a) => ({ uri: a.uri, name: a.name, mime: a.mimeType })));
+    setMsg(added.reason ?? `Added. ${files.length === 1 ? "The picture becomes" : `${files.length} pictures become`} one note.`);
   };
 
   const paste = async () => {
@@ -75,14 +85,14 @@ export default function Inbox() {
             </Pressable>
           )}
 
-          {/* Add a link or a video */}
+          {/* Add a link, files, or words */}
           <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, padding: space(3) }, lift(t)]}>
             <View style={{ flexDirection: "row", gap: space(2) }}>
               <TextInput
                 value={text}
                 onChangeText={setText}
                 onSubmitEditing={() => add()}
-                placeholder="Paste a YouTube or Instagram link"
+                placeholder="Paste a link or text"
                 placeholderTextColor={t.muted}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -95,23 +105,11 @@ export default function Inbox() {
                 <Button label="Paste" kind="ghost" icon="clipboard-outline" onPress={paste} />
               )}
             </View>
-            {Platform.OS !== "web" && (
-              <Pressable
-                onPress={pickVideo}
-                accessibilityRole="button"
-                style={({ pressed }) => ({
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: space(2),
-                  marginTop: space(3),
-                  paddingHorizontal: space(1),
-                  opacity: pressed ? 0.6 : 1,
-                })}
-              >
-                <Icon name="videocam-outline" size={18} color={t.accent} />
-                <Text style={{ color: t.accent, fontWeight: "700" }}>Pick a video from your phone</Text>
-              </Pressable>
-            )}
+            <View style={{ flexDirection: "row", gap: space(2), marginTop: space(2.5) }}>
+              <AddTile icon="create-outline" label="Write" hint="Write a note" onPress={() => router.push({ pathname: "/edit/[id]", params: { id: "new" } })} />
+              <AddTile icon="images-outline" label="Pictures" hint="Pick pictures or screenshots" onPress={pickPictures} />
+              {Platform.OS !== "web" && <AddTile icon="videocam-outline" label="Video" hint="Pick a video" onPress={pickVideo} />}
+            </View>
             {msg && <Text style={{ color: t.muted, marginTop: space(2.5), paddingHorizontal: space(1) }}>{msg}</Text>}
           </View>
 
@@ -145,7 +143,7 @@ export default function Inbox() {
       ListEmptyComponent={
         <Empty
           title="Your inbox is empty"
-          body="In Instagram or YouTube, tap Share on a Reel or Short and pick Reelbrain. It lands here, and you keep scrolling. If Instagram fails, save the Reel to your phone and share the video file to Reelbrain."
+          body="Tap Share on a Reel, a Short or a post with slides, and pick Reelbrain. Screenshots and pages from other apps work too. It lands here, and you keep scrolling."
         />
       }
       renderItem={({ item }) => (
@@ -158,6 +156,32 @@ export default function Inbox() {
       )}
     />
   );
+}
+
+/** One way to add something. */
+function AddTile({ icon, label, hint, onPress }: { icon: IconName; label: string; hint: string; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hint}
+      onPress={onPress}
+      style={({ pressed }) => ({ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space(1.5), minHeight: 48, borderRadius: 14, backgroundColor: t.soft, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name={icon} size={18} color={t.accent} />
+      <Text numberOfLines={1} style={{ color: t.accent, fontWeight: "700", fontSize: 15 }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** What a row says before its note exists. */
+function waitingTitle(item: Item): string {
+  if (item.kind === "file") return item.fileName ?? "Video file";
+  if (item.kind === "pictures") return `${item.pictures?.length ?? 0} ${item.pictures?.length === 1 ? "picture" : "pictures"}`;
+  if (item.kind === "text") return (item.text ?? "").slice(0, 120);
+  return item.url;
 }
 
 function InboxRow({
@@ -192,7 +216,7 @@ function InboxRow({
         {item.status === "failed" && <Pill label="Failed" tone="danger" icon="alert-circle" />}
       </View>
       <Text style={{ color: t.text, fontSize: 16, fontWeight: "700", lineHeight: 22 }} numberOfLines={2}>
-        {item.result?.title ?? (item.kind === "file" ? (item.fileName ?? "Video file") : item.url)}
+        {item.result?.title ?? waitingTitle(item)}
       </Text>
       {item.status === "ready" && costLine(item) ? <Text style={{ color: t.muted, fontSize: 13, marginTop: space(1) }}>{costLine(item)}</Text> : null}
       {item.status !== "pending" && (
@@ -207,7 +231,7 @@ function InboxRow({
       )}
       {item.status === "failed" && item.platform === "instagram" && (
         <Text style={{ color: t.muted, marginTop: space(2), fontSize: 13, lineHeight: 19 }}>
-          Tip: save the Reel to your phone, then share the video to Reelbrain or tap Pick a video.
+          Tip: take screenshots of the post, or save the video, and share those to Reelbrain.
         </Text>
       )}
       {item.status === "failed" && (

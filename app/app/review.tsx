@@ -45,6 +45,11 @@ export default function Review() {
     if (folderId && !folders.some((f) => f.id === folderId)) setFolderId(null);
   }, [folders, folderId]);
 
+  // A note written with a folder in mind opens on that folder.
+  useEffect(() => {
+    if (item?.folderId) setFolderId(item.folderId);
+  }, [item?.id]);
+
   const next = () => {
     setAdding(false);
     setNewName("");

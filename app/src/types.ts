@@ -10,21 +10,29 @@ export type Summary = {
   sections?: NoteSection[];
   /** Products, tools, people, books, apps and sites named in the video. */
   mentions?: string[];
-  /** "caption" means Instagram hid the video and only the caption was summarized. */
-  source: "video" | "caption";
+  /** What the AI worked from. "caption" means Instagram hid the post and only the caption was left. */
+  source: "video" | "caption" | "pictures" | "text" | "page";
+  /** Something the note misses, such as slides that did not load. */
+  missing?: string;
 };
 
 export type NoteSection = { heading: string; items: string[] };
 
 export type ItemStatus = "pending" | "processing" | "ready" | "failed" | "saved";
 
+/** A stored picture. A file on the phone, a data address in the browser. */
+export type Picture = { uri: string };
+
 export type Item = {
   id: string;
   url: string;
   /** "note" is a note the person wrote by hand. */
-  platform: "youtube" | "instagram" | "other" | "file" | "note";
-  /** A video file the person shared or picked. Missing on link items. */
-  kind?: "link" | "file";
+  platform: "youtube" | "instagram" | "other" | "file" | "note" | "pictures" | "text";
+  /** "file" is a video the person shared or picked. "pictures" and "text" came from the person too. Missing on link items. */
+  kind?: "link" | "file" | "pictures" | "text";
+  pictures?: Picture[];
+  /** The words the person wrote or shared, before the AI turned them into notes. */
+  text?: string;
   fileUri?: string;
   fileName?: string;
   fileMime?: string;

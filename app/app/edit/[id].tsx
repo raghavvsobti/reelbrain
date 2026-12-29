@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { sectionsToText, textToSections } from "../../src/prompt";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
@@ -26,10 +26,14 @@ export default function EditNote() {
   const t = useTheme();
   const router = useRouter();
   const { id, folder: startFolder } = useLocalSearchParams<{ id: string; folder?: string }>();
-  const { items, folders, createFolder, createNote, updateNote } = useStore();
+  const { items, folders, settings, createFolder, createNote, updateNote, addText } = useStore();
   const isNew = id === "new";
   const item = isNew ? undefined : items.find((i) => i.id === id);
   const r = item?.result;
+
+  // A note written by hand is a title and one text box. The other boxes open on request, or when they hold something.
+  const [full, setFull] = useState(!!r && !!(r.takeaway || r.keyPoints.length || r.actionItems.length || r.mentions?.length || item?.platform !== "note"));
+  const [body, setBody] = useState([r?.summary ?? "", sectionsToText(r?.sections)].filter(Boolean).join("\n\n"));
 
   const [title, setTitle] = useState(r?.title ?? "");
   const [takeaway, setTakeaway] = useState(r?.takeaway ?? "");
@@ -47,20 +51,47 @@ export default function EditNote() {
 
   if (!isNew && !r) return <Empty title="Note not found" body="It may have been deleted." />;
 
+  // Words before the first # heading are the text. The rest is headings with items.
+  const split = (text: string) => {
+    const at = text.search(/^#/m);
+    return at < 0 ? { summary: text.trim(), sections: "" } : { summary: text.slice(0, at).trim(), sections: text.slice(at) };
+  };
+  const openFull = () => {
+    const x = split(body);
+    setSummary(x.summary);
+    setDetails(x.sections);
+    setFull(true);
+  };
+  const pickFolder = () => (adding && newFolder.trim() ? createFolder(newFolder).id : folderId);
+
+  const tidy = () => {
+    const words = [title.trim(), body.trim()].filter(Boolean).join("\n\n");
+    const res = addText(words, words.trim().length < 15 ? undefined : pickFolder());
+    if (!res.ok) return setError(res.reason ?? "Write a little more first.");
+    router.dismissTo("/");
+  };
+
   const save = () => {
-    if (!title.trim()) return setError("Give the note a title.");
-    const target = adding && newFolder.trim() ? createFolder(newFolder).id : folderId;
+    // No title? The first line becomes it. A long first line also stays in the text, so no words get lost.
+    const [line, ...rest] = body.trim().split("\n");
+    const first = line.replace(/^#+\s*/, "").trim();
+    const moved = !full && !title.trim() && first.length <= 80;
+    const simple = full ? null : split(moved ? rest.join("\n") : body);
+    const name = title.trim() || (full ? "" : first.slice(0, 80));
+    if (!name) return setError(full ? "Give the note a title." : "Write something first.");
+    const target = pickFolder();
     const note = {
       result: {
-        title: title.trim(),
-        summary: summary.trim(),
+        title: name,
+        summary: simple ? simple.summary : summary.trim(),
         takeaway: takeaway.trim() || undefined,
-        sections: textToSections(details),
+        sections: textToSections(simple ? simple.sections : details),
         mentions: lines(mentions),
         keyPoints: lines(points),
         actionItems: lines(actions),
         tags: tagList(tags),
-        source: r?.source ?? ("video" as const),
+        source: r?.source ?? ("text" as const),
+        missing: r?.missing,
       },
       folderId: target,
       url: item?.kind === "file" ? undefined : url,
@@ -91,13 +122,38 @@ export default function EditNote() {
             setTitle(v);
             setError("");
           }}
-          placeholder="What is this note about?"
+          placeholder={full ? "What is this note about?" : "Title, optional"}
           placeholderTextColor={t.muted}
-          autoFocus={isNew}
           style={[...field, { fontSize: 18, fontWeight: "700" }]}
         />
         {error ? <Text style={{ color: t.danger, marginTop: space(1.5) }}>{error}</Text> : null}
 
+        {!full && (
+          <>
+            <Label text="Note" />
+            <TextInput
+              value={body}
+              onChangeText={(v) => {
+                setBody(v);
+                setError("");
+              }}
+              multiline
+              autoFocus={isNew}
+              accessibilityLabel="Note text"
+              placeholder={"Write anything.\n\n# Start a line with # for a heading\nOne item per line"}
+              placeholderTextColor={t.muted}
+              style={[...area, { minHeight: 220, lineHeight: 24 }]}
+            />
+            {isNew && !!settings.keys[settings.provider] && (
+              <Text style={{ color: t.muted, fontSize: 13, lineHeight: 19, marginTop: space(2) }}>
+                Write it rough and tap Tidy with AI. You get a clean note to review, and your own words stay under it.
+              </Text>
+            )}
+          </>
+        )}
+
+        {full && (
+          <>
         <Label text="Takeaway" hint="One line to remember. Optional" />
         <TextInput value={takeaway} onChangeText={setTakeaway} multiline placeholder="The single most useful idea" placeholderTextColor={t.muted} style={field} />
 
@@ -116,10 +172,13 @@ export default function EditNote() {
         <Label text="Mentioned" hint="Products, tools, people. One per line" />
         <TextInput value={mentions} onChangeText={setMentions} multiline placeholder="A product or person named" placeholderTextColor={t.muted} style={[...area, { minHeight: 72 }]} />
 
+          </>
+        )}
+
         <Label text="Tags" hint="Split with commas" />
         <TextInput value={tags} onChangeText={setTags} autoCapitalize="none" placeholder="fitness, sleep" placeholderTextColor={t.muted} style={field} />
 
-        {item?.kind !== "file" && (
+        {full && item?.kind !== "file" && (
           <>
             <Label text="Link" hint="Optional" />
             <TextInput
@@ -169,9 +228,19 @@ export default function EditNote() {
           />
         )}
 
-        <View style={{ flexDirection: "row", gap: space(2), marginTop: space(7) }}>
-          <Button label="Cancel" kind="ghost" onPress={() => router.back()} />
-          <Button label={isNew ? "Create note" : "Save changes"} icon="checkmark" onPress={save} style={{ flex: 1 }} />
+        {!full && (
+          <Pressable accessibilityRole="button" onPress={openFull} style={{ minHeight: 44, justifyContent: "center", marginTop: space(3) }}>
+            <Text style={{ color: t.accent, fontWeight: "700" }}>More boxes: takeaway, key points, to-dos, link</Text>
+          </Pressable>
+        )}
+
+        <View style={{ flexDirection: "row", gap: space(2), marginTop: space(5) }}>
+          {isNew && !full && settings.keys[settings.provider] ? (
+            <Button label="Tidy with AI" kind="ghost" icon="sparkles" onPress={tidy} />
+          ) : (
+            <Button label="Cancel" kind="ghost" onPress={() => router.back()} />
+          )}
+          <Button label={isNew ? "Save note" : "Save changes"} icon="checkmark" onPress={save} style={{ flex: 1 }} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

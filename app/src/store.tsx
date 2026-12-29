@@ -13,13 +13,14 @@ import { AppState } from "react-native";
 import { clearDoneNotice, keepAlive, queueIdle } from "./background";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { importVideo, type VideoInput } from "./files";
+import { MAX_PICTURES, importPicture, type PictureInput } from "./pictures";
 import { dropPage, dropPages, loadPage, savePage } from "./page";
 import { addUse } from "./cost";
 import { autoStyles, findStyle, isBuiltIn } from "./styles";
 import { buildPage, discardVideo, summarizeItem } from "./summarize";
 import { OFFLINE_MESSAGE, SummarizeError, isNetworkError } from "./retry";
 import { DEFAULT_MODELS, emptyKeys } from "./providers";
-import type { Folder, Item, NoteStyle, PageInfo, Settings, Summary, Spend, Usage } from "./types";
+import type { Folder, Item, NoteStyle, PageInfo, Picture, Settings, Summary, Spend, Usage } from "./types";
 
 const KEY = "recap:v1";
 const CONCURRENCY = 3;
@@ -64,6 +65,12 @@ type Store = Data & {
   loaded: boolean;
   addLink: (text: string) => { ok: boolean; reason?: string };
   addFile: (file: VideoInput) => Promise<{ ok: boolean; reason?: string }>;
+  /** Pictures shared together make one note. */
+  addPictures: (files: PictureInput[], text?: string) => Promise<{ ok: boolean; reason?: string }>;
+  /** Rough words for the AI to turn into a note. */
+  addText: (text: string, folderId?: string) => { ok: boolean; reason?: string };
+  /** Anything a person shares or pastes as text: a link, or the words of a post. */
+  addShared: (text: string) => { ok: boolean; reason?: string };
   retry: (id: string) => void;
   retryFailed: () => void;
   remove: (id: string) => void;
@@ -110,6 +117,10 @@ function loadPages(i: Item & { page?: PageInfo["state"]; pageVersion?: number })
   const pages = i.pages ?? (i.page ? { kid: { state: i.page, version: i.pageVersion ?? 0, name: "Fun page", look: "fun" as const } } : undefined);
   if (!pages) return undefined;
   return Object.fromEntries(Object.entries(pages).map(([k, p]) => [k, p.state === "building" ? { ...p, state: "queued" as const } : p]));
+}
+
+function discardFiles(i?: Item) {
+  for (const uri of [i?.fileUri, ...(i?.pictures ?? []).map((p) => p.uri)]) if (uri && !uri.startsWith("data:")) discardVideo(uri);
 }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -188,12 +199,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             tookMs: Date.now() - startedAt,
             progress: undefined,
             fileUri: undefined,
+            pictures: undefined,
             autoRetries: undefined,
             retryAt: undefined,
             pages: Object.fromEntries(autoStyles(dataRef.current.settings).map((s) => [s, queued(dataRef.current.settings, s)])),
           });
-          // The notes are saved. The video is no longer needed.
-          discardVideo(item.fileUri);
+          // The notes are saved. The video and pictures are no longer needed.
+          discardFiles(item);
         })
         .catch((e: unknown) => {
           // Busy servers and dropped connections get a few automatic retries. Wrong keys and missing speech do not.
@@ -301,9 +313,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       0,
     );
     const waiting = data.items.filter((i) => i.status === "failed" && i.retryAt !== undefined).length;
-    if (hasKey && active > 0) keepAlive(`Summarizing ${active} ${active === 1 ? "video" : "videos"}`);
+    if (hasKey && active > 0) keepAlive(`Making ${active} ${active === 1 ? "note" : "notes"}`);
     else if (drawingCount > 0) keepAlive(`Drawing ${drawingCount} ${drawingCount === 1 ? "note page" : "note pages"}`);
-    else if (hasKey && waiting > 0) keepAlive(`Waiting to retry ${waiting} ${waiting === 1 ? "video" : "videos"}`);
+    else if (hasKey && waiting > 0) keepAlive(`Waiting to retry ${waiting} ${waiting === 1 ? "note" : "notes"}`);
     else queueIdle(data.items.filter((i) => i.status === "ready").length);
   }, [data.items, data.settings.keys, data.settings.provider, loaded]);
 
@@ -312,10 +324,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!url) return { ok: false, reason: "No link found." };
     // Drop Instagram's tracking params so the same Reel never queues twice.
     const igCode = instagramShortcode(url);
-    if (igCode) url = `https://www.instagram.com/reel/${igCode}/`;
+    if (igCode) url = `https://www.instagram.com/${/\/p\//i.test(url) ? "p" : "reel"}/${igCode}/`;
     const platform = detectPlatform(url);
-    if (platform === "other") return { ok: false, reason: "Only YouTube and Instagram links work." };
-    const dupe = dataRef.current.items.find((i) => i.url === url && i.status !== "failed");
+    const dupe = dataRef.current.items.find((i) => (i.url === url || (!!igCode && instagramShortcode(i.url) === igCode)) && i.status !== "failed");
     if (dupe) return { ok: true, reason: "Already in your queue." };
     const item: Item = { id: uid(), url, platform, status: "pending", createdAt: Date.now() };
     setData((d) => ({ ...d, items: [item, ...d.items] }));
@@ -323,7 +334,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addFile = useCallback(async (file: VideoInput) => {
-    if (file.mime && !file.mime.startsWith("video/")) return { ok: false, reason: "Only video files work." };
+    if (file.mime && !file.mime.startsWith("video/")) return { ok: false, reason: "Only videos and pictures work." };
     try {
       const v = await importVideo(file);
       const item: Item = {
@@ -345,12 +356,63 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const addPictures = useCallback(async (files: PictureInput[], text?: string) => {
+    const pictures: Picture[] = [];
+    let bad = 0;
+    for (const f of files) {
+      if (pictures.length >= MAX_PICTURES) break;
+      try {
+        pictures.push(...(await importPicture(f)));
+      } catch {
+        bad++;
+      }
+    }
+    if (!pictures.length) return { ok: false, reason: "Could not read these pictures." };
+    const over = pictures.length > MAX_PICTURES || files.length > MAX_PICTURES;
+    const item: Item = {
+      id: uid(),
+      url: "",
+      platform: "pictures",
+      kind: "pictures",
+      pictures: pictures.slice(0, MAX_PICTURES),
+      text: text?.trim() || undefined,
+      status: "pending",
+      createdAt: Date.now(),
+    };
+    setData((d) => ({ ...d, items: [item, ...d.items] }));
+    if (over) return { ok: true, reason: `Added the first ${MAX_PICTURES} pictures. One note holds no more.` };
+    if (bad) return { ok: true, reason: `Added. ${bad} ${bad === 1 ? "picture" : "pictures"} did not open.` };
+    return { ok: true };
+  }, []);
+
+  const addText = useCallback((text: string, folderId?: string) => {
+    const words = text.trim();
+    if (words.length < 15) return { ok: false, reason: "Write a little more first." };
+    const item: Item = { id: uid(), url: "", platform: "text", kind: "text", text: words.slice(0, 40_000), folderId, status: "pending", createdAt: Date.now() };
+    setData((d) => ({ ...d, items: [item, ...d.items] }));
+    return { ok: true };
+  }, []);
+
+  const addShared = useCallback(
+    (text: string) => {
+      const url = extractUrl(text);
+      if (!url) return text.trim() ? addText(text) : { ok: false, reason: "Nothing to add." };
+      // Some apps share the whole post next to its link. Then the words are already here.
+      const words = text.replace(url, "").trim();
+      return detectPlatform(url) === "other" && words.length >= 200 ? addText(text) : addLink(url);
+    },
+    [addLink, addText],
+  );
+
   const store = useMemo<Store>(
     () => ({
       ...data,
       loaded,
       addLink,
       addFile,
+      addPictures,
+      addText,
+      addShared,
       retry: (id) =>
         patchItem(id, { status: "pending", error: undefined, progress: undefined, autoRetries: 0, retryAt: undefined }),
       retryFailed: () =>
@@ -363,7 +425,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ),
         })),
       remove: (id) => {
-        discardVideo(dataRef.current.items.find((i) => i.id === id)?.fileUri);
+        discardFiles(dataRef.current.items.find((i) => i.id === id));
         dropPages([dataRef.current.items.find((i) => i.id === id)]);
         setData((d) => ({ ...d, items: d.items.filter((i) => i.id !== id) }));
       },
@@ -444,7 +506,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
       removeMany: (ids) => {
         const gone = new Set(ids);
-        for (const i of dataRef.current.items) if (gone.has(i.id)) discardVideo(i.fileUri);
+        for (const i of dataRef.current.items) if (gone.has(i.id)) discardFiles(i);
         dropPages(dataRef.current.items.filter((i) => gone.has(i.id)));
         setData((d) => ({ ...d, items: d.items.filter((i) => !gone.has(i.id)) }));
       },
@@ -477,7 +539,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       book,
       updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
     }),
-    [data, loaded, addLink, addFile, patchItem, patchPage, book],
+    [data, loaded, addLink, addFile, addPictures, addText, addShared, patchItem, patchPage, book],
   );
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

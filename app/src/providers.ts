@@ -27,6 +27,8 @@ export type ProviderInfo = {
   jsonMode: boolean;
   /** Speech-to-text model on this provider. Missing means it cannot hear audio. */
   transcribeModel?: string;
+  /** Reads pictures. Missing means words only. */
+  vision?: boolean;
   /** Keeps only chat models when listing. */
   keepModel: (id: string) => boolean;
 };
@@ -55,6 +57,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     prefer: [/flash-latest/, /flash/],
     sendTemperature: true,
     jsonMode: true,
+    vision: true,
     keepModel: () => true,
   },
   groq: {
@@ -131,6 +134,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     prefer: [/mistral-small-latest/, /small/],
     sendTemperature: true,
     jsonMode: true,
+    vision: true,
     keepModel: (id) => !/embed|moderation|ocr|voxtral|transcri/i.test(id),
   },
   openai: {
@@ -156,6 +160,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     prefer: [/luna/, /nano/, /mini/],
     sendTemperature: false,
     jsonMode: true,
+    vision: true,
     keepModel: (id) =>
       /^(gpt|o\d|chatgpt)/i.test(id) &&
       !/audio|realtime|transcribe|tts|image|embed|moderation|search|live|translate|whisper/i.test(id),
@@ -183,6 +188,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     prefer: [/haiku/],
     sendTemperature: false,
     jsonMode: false,
+    vision: true,
     keepModel: () => true,
   },
 };

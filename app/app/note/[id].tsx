@@ -1,11 +1,27 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { ScrollView, Share, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, Share, Text, View } from "react-native";
 import { NoteVersions } from "../../src/components/NoteVersions";
 import { Cost, costLine } from "../../src/components/Cost";
 import { summaryToText } from "../../src/prompt";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
 import { Chip, Empty, IconButton, Pill, SourceBadge, SummaryView, confirmAction, formatDay, styles } from "../../src/ui";
+
+/** The person's own words, kept under the note the AI made from them. */
+function Original({ text }: { text?: string }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  return (
+    <View style={{ marginTop: space(7) }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={{ flexDirection: "row", alignItems: "center", gap: space(2), minHeight: 44 }}>
+        <Text style={{ color: t.accent, fontWeight: "700", fontSize: 15 }}>{open ? "Hide the original text" : "Show the original text"}</Text>
+      </Pressable>
+      {open && <Text selectable style={{ color: t.muted, fontSize: 15, lineHeight: 23 }}>{text}</Text>}
+    </View>
+  );
+}
 
 export default function Note() {
   const t = useTheme();
@@ -56,6 +72,7 @@ export default function Note() {
       </View>
 
       <SummaryView summary={r} url={link} />
+      <Original text={item.text} />
       <Cost item={item} />
 
       <Text style={[styles.label, { color: t.muted, marginTop: space(8), marginBottom: space(2) }]}>Folder</Text>

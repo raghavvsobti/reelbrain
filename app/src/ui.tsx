@@ -62,8 +62,10 @@ const SOURCES: Record<Item["platform"], { label: string; icon: IconName; color: 
   youtube: { label: "YouTube", icon: "logo-youtube", color: "youtube" },
   instagram: { label: "Instagram", icon: "logo-instagram", color: "instagram" },
   file: { label: "Video file", icon: "videocam", color: "file" },
+  pictures: { label: "Pictures", icon: "images", color: "file" },
+  text: { label: "Written, tidied by AI", icon: "create", color: "note" },
   note: { label: "Written", icon: "create", color: "note" },
-  other: { label: "Link", icon: "link", color: "note" },
+  other: { label: "Web page", icon: "globe-outline", color: "note" },
 };
 
 /** A small colored icon and name for where a note came from. */
@@ -247,9 +249,10 @@ export function SummaryView({ summary, url }: { summary: Summary; url: string })
       )}
       {summary.source === "caption" && (
         <Text style={[styles.note, { color: t.muted, borderColor: t.border }]}>
-          No video or speech was available, so this comes from the caption only.
+          No video, picture or speech was available, so this comes from the caption only.
         </Text>
       )}
+      {summary.missing ? <Text style={[styles.note, { color: t.muted, borderColor: t.border }]}>{summary.missing}</Text> : null}
 
       {summary.takeaway ? (
         <View
@@ -310,7 +313,7 @@ export function SummaryView({ summary, url }: { summary: Summary; url: string })
           style={{ flexDirection: "row", alignItems: "center", gap: space(1.5), marginTop: space(7) }}
         >
           <Icon name="open-outline" size={16} color={t.accent} />
-          <Text style={{ color: t.accent, fontWeight: "700" }}>Open original video</Text>
+          <Text style={{ color: t.accent, fontWeight: "700" }}>Open original</Text>
         </Pressable>
       ) : null}
     </View>

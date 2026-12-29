@@ -1,13 +1,16 @@
 import { Platform } from "react-native";
 import { discardVideo, readVideo, readVideoBase64, videoSize } from "./files";
-import { geminiGenerate, geminiText, geminiUploadFile, geminiWatch } from "./gemini";
+import { geminiGenerate, geminiParts, geminiText, geminiUploadFile, geminiWatch } from "./gemini";
 import { MAX_AUDIO_BYTES, chatSummary, chatText, transcribeAudio } from "./llm";
 import { changeInput, cleanPage, pageInput, pagePrompt } from "./page";
 import { IMPROVE_PROMPT, cleanPrompt } from "./styles";
 import { summaryToText } from "./prompt";
 import { UA, resolveInstagram, toBase64 } from "./instagram";
 import { contextText, fetchYoutubeContext } from "./context";
-import type { InstagramMedia } from "./instagram";
+import type { InstagramMedia, Slide } from "./instagram";
+import { MAX_PARTS, partsSize, type Part } from "./parts";
+import { readPicture } from "./pictures";
+import { readWebPage } from "./webpage";
 import { detectPlatform, youtubeWatchUrl } from "./links";
 import { PROVIDERS, PROVIDER_IDS, type ProviderInfo } from "./providers";
 import { ApiError, OFFLINE_MESSAGE, SummarizeError, describeFailure, isNetworkError, isRetryable, withRetry } from "./retry";
@@ -55,10 +58,22 @@ export async function summarizeItem(
       : textFromFile(provider, settings, video, key, model, onStatus, spent);
   }
 
+  if (item.kind === "pictures") return fromPictures(item, provider, settings, onStatus, spent);
+  if (item.kind === "text") {
+    if (!item.text?.trim()) throw new SummarizeError("The text is empty.");
+    onStatus(`${provider.short} is tidying your note…`);
+    return write({ p: provider, key, model }, [{ text: item.text }], "text", onStatus, spent);
+  }
+
   const url = item.url;
-  if (detectPlatform(url) === "other") throw new SummarizeError("Only YouTube and Instagram links work for now.");
+  if (detectPlatform(url) === "other") {
+    onStatus("Reading the page…");
+    const page = await withRetry(() => readWebPage(url), (n, of) => onStatus(`The page did not answer. Retry ${n} of ${of}…`));
+    onStatus(`Summarizing with ${provider.short}…`);
+    return write({ p: provider, key, model }, [{ text: [page.title && `Page title: ${page.title}`, `Address: ${url}`, "", page.text].filter((x) => x !== undefined).join("\n") }], "page", onStatus, spent);
+  }
   return provider.kind === "gemini"
-    ? viaGemini(url, key, model, onStatus, spent)
+    ? viaGemini(url, settings, key, model, onStatus, spent)
     : viaText(provider, settings, url, key, model, onStatus, spent);
 }
 
@@ -141,6 +156,121 @@ export function improvePrompt(name: string, prompt: string, wish: string, settin
   });
 }
 
+type Writer = { p: ProviderInfo; key: string; model: string };
+
+/** Writes the note from words and pictures, with any provider. */
+function write(w: Writer, parts: Part[], source: Summary["source"], onStatus: Status, spent: Meter): Promise<Summary> {
+  // Plain words go out as plain text. Some models accept nothing else.
+  const flat = parts.every((x): x is { text: string } => "text" in x) ? parts.map((x) => x.text).join("\n\n") : null;
+  return runWithFallback(
+    w.p,
+    w.model,
+    (m) => (w.p.kind === "gemini" ? geminiGenerate(w.key, m, spent, geminiParts(parts), source) : chatSummary(w.p, w.key, m, spent, flat ?? parts, source)),
+    onStatus,
+  );
+}
+
+/** Finds an AI that reads pictures: the chosen one, else one whose key is saved. Only Gemini also watches video slides. */
+function findEyes(chosen: ProviderInfo, settings: Settings, video = false): Writer | null {
+  const order = [...new Set([...(video ? (["gemini"] as const) : []), chosen.id, "gemini" as const, ...PROVIDER_IDS])];
+  for (const id of order) {
+    const p = PROVIDERS[id];
+    const key = settings.keys[id];
+    if (p.vision && key) return { p, key, model: settings.models[id] || p.defaultModel };
+  }
+  return null;
+}
+
+const NO_EYES = (p: ProviderInfo) => `${p.short} reads words only. It cannot see pictures. Add a free Gemini key in Settings. Reelbrain uses it to read pictures.`;
+
+/** Pictures the person shared or picked, as one note. */
+async function fromPictures(item: Item, chosen: ProviderInfo, settings: Settings, onStatus: Status, spent: Meter): Promise<Summary> {
+  const eyes = findEyes(chosen, settings);
+  if (!eyes) throw new SummarizeError(NO_EYES(chosen));
+  const all = item.pictures ?? [];
+  onStatus("Opening the pictures…");
+  const parts: Part[] = [];
+  const lost: number[] = [];
+  for (let i = 0; i < all.length; i++) {
+    const data = await readPicture(all[i]).catch(() => "");
+    if (!data || partsSize(parts) + data.length > MAX_PARTS) lost.push(i + 1);
+    else parts.push({ text: `Picture ${i + 1} of ${all.length}:` }, { mime: "image/jpeg", data });
+  }
+  if (!parts.length) throw new SummarizeError("The pictures are missing. Share them again.");
+  if (item.text?.trim()) parts.push({ text: `Words shared with the pictures:\n${item.text.trim()}` });
+  onStatus(`${eyes.p.short} is reading ${all.length === 1 ? "the picture" : `${all.length} pictures`}…`);
+  return { ...(await write(eyes, parts, "pictures", onStatus, spent)), missing: lostText(lost, all.length, "pictures") };
+}
+
+const lostText = (lost: number[], of: number, what: string) =>
+  lost.length ? `${lost.length} of ${of} ${what} did not load: ${lost.join(", ")}.` : undefined;
+
+/** Downloads one slide. Tries twice, because one bad moment should not cost a slide. */
+async function fetchSlide(s: Slide): Promise<Part> {
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(s.url, { headers: { "User-Agent": UA } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+      const want = s.kind === "video" ? "video/" : "image/";
+      return { mime: type.startsWith(want) ? type : s.kind === "video" ? "video/mp4" : "image/jpeg", data: toBase64(await res.arrayBuffer()) };
+    } catch (e) {
+      if (i >= 1) throw e;
+    }
+  }
+}
+
+/** An Instagram post with slides: pictures, videos, or both. Every slide is read in order. */
+async function fromSlides(media: InstagramMedia & { slides: Slide[] }, chosen: ProviderInfo, settings: Settings, onStatus: Status, spent: Meter): Promise<Summary> {
+  const { slides } = media;
+  const eyes = findEyes(chosen, settings, slides.some((s) => s.kind === "video"));
+  const captionOnly = (why: string): Promise<Summary> => {
+    const model = settings.models[chosen.id] || chosen.defaultModel;
+    const text = `Only the caption and comments of this Instagram post are available.\n\n${igContext(media)}`;
+    return write({ p: chosen, key: settings.keys[chosen.id], model }, [{ text }], "caption", onStatus, spent).then((r) => ({ ...r, missing: why }));
+  };
+  if (!eyes) {
+    if (media.caption) return captionOnly(NO_EYES(chosen));
+    throw new SummarizeError(NO_EYES(chosen));
+  }
+
+  onStatus(slides.length === 1 ? "Downloading the picture…" : `Downloading ${slides.length} slides…`);
+  const watches = eyes.p.kind === "gemini";
+  const ear = watches ? null : findEar(chosen, settings);
+  // Four at a time. Twenty at once chokes a phone connection.
+  const got: (Part | null)[] = new Array(slides.length).fill(null);
+  let next = 0;
+  await Promise.all(
+    [0, 1, 2, 3].map(async () => {
+      while (next < slides.length) {
+        const i = next++;
+        try {
+          if (slides[i].kind === "picture" || watches) got[i] = await fetchSlide(slides[i]);
+          else if (ear) got[i] = { text: `A video. Its spoken words: ${(await transcribeReel(ear, slides[i].url, () => {}, spent)) || "(none)"}` };
+        } catch {
+          // Counted as missing below.
+        }
+      }
+    }),
+  );
+
+  const parts: Part[] = [];
+  const lost: number[] = [];
+  got.forEach((g, i) => {
+    if (!g || partsSize(parts) + partsSize([g]) > MAX_PARTS) lost.push(i + 1);
+    else parts.push({ text: `Slide ${i + 1} of ${slides.length}:` }, g);
+  });
+  const missing = media.partial ? "Instagram showed one picture only. The post may have more slides." : lostText(lost, slides.length, "slides");
+  if (!parts.length) {
+    if (media.caption) return captionOnly("The slides did not load, so this comes from the caption only. Share the link again to retry.");
+    throw new SummarizeError("The slides did not load. Tap Retry.", true);
+  }
+  const extra = igContext(media);
+  if (extra) parts.push({ text: extra });
+  onStatus(`${eyes.p.short} is reading ${slides.length === 1 ? "the picture" : `${slides.length} slides`}…`);
+  return { ...(await write(eyes, parts, "pictures", onStatus, spent)), missing };
+}
+
 /** The Reel's caption and top comments as one block for the model. */
 function igContext(media: InstagramMedia): string {
   return contextText({ description: media.caption, comments: media.comments ?? [] }, "caption");
@@ -148,7 +278,7 @@ function igContext(media: InstagramMedia): string {
 
 // ---------- Gemini: watches the video ----------
 
-async function viaGemini(url: string, key: string, model: string, onStatus: Status, spent: Meter): Promise<Summary> {
+async function viaGemini(url: string, settings: Settings, key: string, model: string, onStatus: Status, spent: Meter): Promise<Summary> {
   const p = PROVIDERS.gemini;
 
   if (detectPlatform(url) === "youtube") {
@@ -161,8 +291,9 @@ async function viaGemini(url: string, key: string, model: string, onStatus: Stat
     return runWithFallback(p, model, (m) => geminiGenerate(key, m, spent, parts), onStatus);
   }
 
-  onStatus("Fetching the Reel…");
+  onStatus("Fetching the post…");
   const media = await resolveInstagram(url);
+  if (media.slides) return fromSlides({ ...media, slides: media.slides }, p, settings, onStatus, spent);
 
   let parts: object[] | null = null;
   let reason = "";
@@ -271,7 +402,7 @@ async function viaText(
       const why = e instanceof Error ? e.message : "Captions failed.";
       if (!gKey) throw new SummarizeError(`${why} Add a free Gemini key in Settings. Reelbrain uses it for YouTube when captions fail.`);
       onStatus("No captions. Gemini is watching the video…");
-      return viaGemini(url, gKey, settings.models.gemini || PROVIDERS.gemini.defaultModel, onStatus, spent);
+      return viaGemini(url, settings, gKey, settings.models.gemini || PROVIDERS.gemini.defaultModel, onStatus, spent);
     }
     let content = [
       t.title ? `Video title: ${t.title}` : "",
@@ -289,8 +420,9 @@ async function viaText(
     return runWithFallback(p, model, (m) => chatSummary(p, key, m, spent, content), onStatus);
   }
 
-  onStatus("Fetching the Reel…");
+  onStatus("Fetching the post…");
   const media = await resolveInstagram(url);
+  if (media.slides) return fromSlides({ ...media, slides: media.slides }, p, settings, onStatus, spent);
   const ear = findEar(p, settings);
 
   let words = "";

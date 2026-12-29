@@ -1,6 +1,7 @@
-import { PROMPT, parseSummary } from "./prompt";
+import { notePrompt, parseSummary } from "./prompt";
 import type { ProviderInfo } from "./providers";
 import { ApiError, SummarizeError, failFromBody, failFromResponse, readJson } from "./retry";
+import type { Part } from "./parts";
 import { num, priced, speechCost, type Meter } from "./cost";
 import type { Summary } from "./types";
 
@@ -15,10 +16,11 @@ export async function chatSummary(
   apiKey: string,
   model: string,
   spent: Meter,
-  content: string,
+  content: string | Part[],
   source: Summary["source"] = "video",
 ): Promise<Summary> {
-  return parseSummary(await chatText(p, apiKey, model, spent, PROMPT, content, { json: true, maxTokens: 4000, temperature: 0.3 }), source);
+  return parseSummary(await chatText(p, apiKey, model, spent, notePrompt(source), content, { json: true, // Ten full slides make a long note.
+    maxTokens: source === "pictures" ? 8000 : 4000, temperature: 0.3 }), source);
 }
 
 /** Sends one system prompt and one message. Returns the reply as text. */
@@ -28,10 +30,20 @@ export function chatText(
   model: string,
   spent: Meter,
   system: string,
-  content: string,
+  content: string | Part[],
   o: ChatOptions,
 ): Promise<string> {
   return p.kind === "anthropic" ? anthropicChat(p, apiKey, model, spent, system, content, o) : openaiChat(p, apiKey, model, spent, system, content, o);
+}
+
+function openaiPart(p: ProviderInfo, x: Part): object {
+  if ("text" in x) return { type: "text", text: x.text };
+  // OpenAI shrinks pictures unless told not to, and small print gets lost.
+  return { type: "image_url", image_url: { url: `data:${x.mime};base64,${x.data}`, ...(p.id === "openai" ? { detail: "high" } : {}) } };
+}
+
+function anthropicPart(x: Part): object {
+  return "text" in x ? { type: "text", text: x.text } : { type: "image", source: { type: "base64", media_type: x.mime, data: x.data } };
 }
 
 async function openaiChat(
@@ -40,14 +52,14 @@ async function openaiChat(
   model: string,
   spent: Meter,
   system: string,
-  content: string,
+  content: string | Part[],
   o: ChatOptions,
 ): Promise<string> {
   const base: Record<string, unknown> = {
     model,
     messages: [
       { role: "system", content: system },
-      { role: "user", content },
+      { role: "user", content: typeof content === "string" ? content : content.map((x) => openaiPart(p, x)) },
     ],
   };
   const full = {
@@ -89,7 +101,7 @@ async function anthropicChat(
   model: string,
   spent: Meter,
   system: string,
-  content: string,
+  content: string | Part[],
   o: ChatOptions,
 ): Promise<string> {
   const res = await fetch(`${p.baseUrl}/messages`, {
@@ -101,7 +113,7 @@ async function anthropicChat(
       // Lets the web build call Claude from the browser. The phone app ignores CORS.
       "anthropic-dangerous-direct-browser-access": "true",
     },
-    body: JSON.stringify({ model, max_tokens: o.maxTokens, system, messages: [{ role: "user", content }] }),
+    body: JSON.stringify({ model, max_tokens: o.maxTokens, system, messages: [{ role: "user", content: typeof content === "string" ? content : content.map(anthropicPart) }] }),
   });
   if (!res.ok) return failFromResponse(p.short, res, { model });
 

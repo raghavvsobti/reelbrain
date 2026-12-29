@@ -255,7 +255,7 @@ export default function Settings() {
           <Text style={{ color: settings.instagramLoggedIn ? t.ok : t.muted, lineHeight: 21, marginBottom: space(3) }}>
             {settings.instagramLoggedIn
               ? "Logged in. Reelbrain opens Reels as you, so it sees what you see."
-              : "Instagram hides most Reels from visitors without a login. Log in once and Reelbrain opens Reels as you. Your password goes to Instagram only. The login stays on this phone."}
+              : "Instagram hides most Reels and slides from visitors without a login. Log in once and Reelbrain opens Reels as you. Your password goes to Instagram only. The login stays on this phone."}
           </Text>
           <Button
             label={settings.instagramLoggedIn ? "Open Instagram (log out there)" : "Log in to Instagram"}

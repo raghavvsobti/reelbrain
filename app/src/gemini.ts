@@ -1,5 +1,6 @@
-import { PROMPT, parseSummary } from "./prompt";
+import { notePrompt, parseSummary } from "./prompt";
 import { ApiError, SummarizeError, failFromBody, failFromResponse, readJson } from "./retry";
+import type { Part } from "./parts";
 import { num, priced, type Meter } from "./cost";
 import type { Summary } from "./types";
 
@@ -70,6 +71,10 @@ function replyText(data: any): string {
     .trim();
 }
 
+/** Pictures, videos and words in the shape Gemini reads. */
+export const geminiParts = (parts: Part[]): object[] =>
+  parts.map((p) => ("text" in p ? p : { inline_data: { mime_type: p.mime, data: p.data } }));
+
 export async function geminiGenerate(
   apiKey: string,
   model: string,
@@ -77,7 +82,7 @@ export async function geminiGenerate(
   parts: object[],
   source: Summary["source"] = "video",
 ): Promise<Summary> {
-  const data = await generate(apiKey, model, spent, [...parts, { text: PROMPT }], {
+  const data = await generate(apiKey, model, spent, [...parts, { text: notePrompt(source) }], {
     responseMimeType: "application/json",
     responseSchema: SCHEMA,
     temperature: 0.3,

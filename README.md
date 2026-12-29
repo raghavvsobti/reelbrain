@@ -1,6 +1,6 @@
 # Reelbrain
 
-Share a Reel or a Short. Get the key points. Save them in folders.
+Share a Reel, a Short, a post with slides, a screenshot or an article. Get the key points. Save them in folders.
 
 ## How it works
 
@@ -23,22 +23,34 @@ Pick a provider in Settings.
 
 | Provider | Cost | Reads | Key |
 |---|---|---|---|
-| Gemini | Free | Watches video | aistudio.google.com/apikey |
+| Gemini | Free | Watches video, reads pictures | aistudio.google.com/apikey |
 | Groq | Free | Captions and audio (Whisper) | console.groq.com/keys |
 | OpenRouter | Free models, about 50 requests a day | Captions | openrouter.ai/keys |
-| Mistral | Free Experiment plan, phone check, may train on requests | Captions | console.mistral.ai/api-keys |
-| ChatGPT (OpenAI) | Paid, prepaid credit | Captions | platform.openai.com/api-keys |
-| Claude (Anthropic) | Paid, prepaid credit | Captions | console.anthropic.com/settings/keys |
+| Mistral | Free Experiment plan, phone check, may train on requests | Captions, pictures | console.mistral.ai/api-keys |
+| ChatGPT (OpenAI) | Paid, prepaid credit | Captions, pictures | platform.openai.com/api-keys |
+| Claude (Anthropic) | Paid, prepaid credit | Captions, pictures | console.anthropic.com/settings/keys |
 
 - Only Gemini watches video. The others read YouTube captions and Reel audio.
-- Claude, ChatGPT, OpenRouter and Mistral read text only. For Reels and video files they borrow your Gemini key (or Groq key) to listen first. One free Gemini key covers this.
+- Claude, ChatGPT, OpenRouter and Mistral cannot hear. For Reels and video files they borrow your Gemini key (or Groq key) to listen first. One free Gemini key covers this.
 - Each provider has a model dropdown. Tap Refresh list to load the models your key can use.
+
+## What you can share
+
+| Share | What happens |
+|---|---|
+| Reel, Short, YouTube video, video file | One note from speech, screen text, description and comments |
+| Instagram post with slides | Every slide is read in order, video slides too. Log in to Instagram in Settings for this |
+| Pictures or screenshots, up to 20 | One note for all of them. Long scrolling screenshots are cut into readable pieces |
+| Post or article from another site | The words of the page. Some sites hide them. Then share a screenshot |
+| Plain text | A clean note |
+
+Groq and OpenRouter cannot see pictures, so Reelbrain uses your Gemini, Mistral, ChatGPT or Claude key for those.
 
 ## Notes
 
 The Notes tab lists every saved note in one table. Tap a column head to sort by title, folder or date. Search covers titles, summaries, points and tags. Folder chips filter the table.
 
-- Create: tap **New note** to write a note by hand.
+- Create: tap **Write** in the Inbox or **New note** in Notes. Save your words as they are, or tap **Tidy with AI**.
 - Read: tap a row.
 - Update: open a note and tap the pencil. Edit the title, summary, points, tags, link and folder.
 - Delete: open a note and tap the bin. Or long-press rows to select several, then move or delete them together.

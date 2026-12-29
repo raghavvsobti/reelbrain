@@ -40,8 +40,8 @@ export function youtubeWatchUrl(url: string): string | null {
   }
 }
 
-/** Shortcode from /reel/X, /reels/X, /p/X or /tv/X. */
+/** Shortcode from /reel/X, /reels/X, /p/X or /tv/X. Null for /share/ links: those hold a stand-in code. */
 export function instagramShortcode(url: string): string | null {
-  const m = url.match(/instagram\.com\/(?:[\w.]+\/)?(?:reels?|p|tv)\/([\w-]+)/i);
+  const m = url.match(/instagram\.com\/(?:(?!share\/)[\w.]+\/)?(?:reels?|p|tv)\/([\w-]+)/i);
   return m ? m[1] : null;
 }

@@ -3,6 +3,10 @@
 
 export type WebViewReel = {
   videoUrl?: string;
+  /** The post as Instagram describes it, with every slide. */
+  media?: unknown;
+  /** The preview picture. For a post with one picture, this is the post. */
+  cover?: string;
   caption?: string;
   comments?: { text: string; likes?: number; byCreator?: boolean }[];
   /** Instagram showed its login page in place of the Reel. */
@@ -11,7 +15,7 @@ export type WebViewReel = {
   loggedIn?: boolean;
 };
 
-type Handler = (code: string, mediaId: string) => Promise<WebViewReel>;
+type Handler = (code: string, mediaId: string, post: boolean) => Promise<WebViewReel>;
 
 let handler: Handler | null = null;
 
@@ -23,9 +27,9 @@ export function hasInstagramWebView(): boolean {
   return handler !== null;
 }
 
-export function fetchReelInWebView(code: string, mediaId: string): Promise<WebViewReel> {
+export function fetchReelInWebView(code: string, mediaId: string, post: boolean): Promise<WebViewReel> {
   if (!handler) return Promise.reject(new Error("The Instagram view is not ready."));
-  return handler(code, mediaId);
+  return handler(code, mediaId, post);
 }
 
 /** A normal Chrome signature. Instagram refuses logins from a signature marked as an embedded view. */
@@ -41,11 +45,11 @@ export const IG_MUTE_SCRIPT = `
 })();
 true;`;
 
-/** Runs in the Reel page. Looks for the video address and reports back once. */
-export function reelFinderScript(code: string, mediaId: string): string {
+/** Runs in the page of a Reel or post. Looks for the video or the slides and reports back once. */
+export function reelFinderScript(code: string, mediaId: string, post = false): string {
   return `
 (function () {
-  var CODE = ${JSON.stringify(code)}, MEDIA_ID = ${JSON.stringify(mediaId)};
+  var CODE = ${JSON.stringify(code)}, MEDIA_ID = ${JSON.stringify(mediaId)}, POST = ${post};
   var done = false, started = Date.now(), askedApi = false;
   function loggedIn() { return /(^|;\\s*)ds_user_id=\\d+/.test(document.cookie); }
   function post(o) {
@@ -72,6 +76,7 @@ export function reelFinderScript(code: string, mediaId: string): string {
       var info = res && res[0], cm = res && res[1];
       var it = info && info.items && info.items[0];
       if (it && it.caption && it.caption.text) o.caption = it.caption.text;
+      if (it && !o.media && !o.videoUrl) o.media = trim(it);
       var owner = (it && it.user && it.user.username) || (cm && cm.caption && cm.caption.user && cm.caption.user.username);
       var list = (cm && cm.comments) || [];
       o.comments = list.slice(0, 60).map(function (c) {
@@ -89,6 +94,44 @@ export function reelFinderScript(code: string, mediaId: string): string {
     return m && m.content ? m.content : undefined;
   }
   function caption() { return meta("og:description") || meta("og:title") || undefined; }
+  // Keeps the parts of a post that say where its pictures and videos are.
+  function trim(it) {
+    function one(n) {
+      return { video_versions: n.video_versions, video_url: n.video_url, image_versions2: n.image_versions2, display_url: n.display_url };
+    }
+    var kids = it.carousel_media || (it.edge_sidecar_to_children && (it.edge_sidecar_to_children.edges || []).map(function (e) { return e.node; }));
+    var o = one(it);
+    if (kids && kids.length) o.carousel_media = kids.map(one);
+    return o;
+  }
+  function slideCount(o) {
+    var k = o.carousel_media || (o.edge_sidecar_to_children && o.edge_sidecar_to_children.edges);
+    return k ? k.length : 0;
+  }
+  // Finds this post, and only this post, in the data the page carries. Other posts sit next to it.
+  function fromData() {
+    var scripts = document.querySelectorAll('script[type="application/json"]'), best = null, bestCount = -1;
+    for (var i = 0; i < scripts.length; i++) {
+      var t = scripts[i].textContent || "";
+      if (t.indexOf(CODE) < 0 && t.indexOf(MEDIA_ID) < 0) continue;
+      if (!/image_versions2|video_versions|display_url/.test(t)) continue;
+      var root;
+      try { root = JSON.parse(t); } catch (e) { continue; }
+      var stack = [root], left = 200000;
+      while (stack.length && left-- > 0) {
+        var o = stack.pop();
+        if (!o || typeof o !== "object") continue;
+        if (!Array.isArray(o) && (o.code === CODE || o.shortcode === CODE || String(o.pk) === MEDIA_ID) && (o.image_versions2 || o.video_versions || o.display_url || slideCount(o))) {
+          var n = slideCount(o), want = o.carousel_media_count || 0;
+          // A carousel whose slides are not in the page yet is not an answer.
+          if (!((o.media_type === 8 || want) && n < Math.max(want, 1)) && n > bestCount) { best = o; bestCount = n; }
+        }
+        for (var k in o) if (o[k] && typeof o[k] === "object") stack.push(o[k]);
+      }
+    }
+    return best;
+  }
+  function captionOf(o) { return (o.caption && o.caption.text) || undefined; }
   // The page embeds its data as JSON in script tags. Pick the video nearest to this Reel's code.
   function fromScripts() {
     var scripts = document.querySelectorAll("script");
@@ -117,8 +160,12 @@ export function reelFinderScript(code: string, mediaId: string): string {
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var it = j && j.items && j.items[0];
+        if (it && slideCount(it)) return send({ media: trim(it), caption: captionOf(it) || caption(), fullCaption: !!captionOf(it) });
         var vs = (it && it.video_versions) || [];
-        if (!vs.length) return;
+        if (!vs.length) {
+          if (it && it.image_versions2) send({ media: trim(it), caption: captionOf(it) || caption(), fullCaption: !!captionOf(it) });
+          return;
+        }
         var small = vs.slice().sort(function (a, b) { return (a.width || 0) * (a.height || 0) - (b.width || 0) * (b.height || 0); })[0];
         send({ videoUrl: small.url, caption: (it.caption && it.caption.text) || caption(), fullCaption: !!(it.caption && it.caption.text) });
       })
@@ -128,12 +175,15 @@ export function reelFinderScript(code: string, mediaId: string): string {
     if (done) return;
     if (location.pathname.indexOf("/accounts/login") === 0 || location.pathname.indexOf("/challenge") === 0)
       return send({ loginWall: true });
-    var url = fromScripts() || meta("og:video") || meta("og:video:secure_url");
-    var waited = Date.now() - started;
-    if (!url && waited > 4000) url = fromVideoTag();
+    var waited = Date.now() - started, data = fromData();
+    if (data) return send({ media: trim(data), caption: captionOf(data) || caption(), fullCaption: !!captionOf(data) });
+    // On a post, the nearest video may belong to another post, so wait for better answers first.
+    var guess = !POST || waited > 10000;
+    var url = guess ? fromScripts() || meta("og:video") || meta("og:video:secure_url") : undefined;
+    if (!url && guess && waited > 4000) url = fromVideoTag();
     if (url) return send({ videoUrl: url, caption: caption() });
-    if (!askedApi && waited > 6000 && loggedIn()) askApi();
-    if (waited > 20000) return send({ caption: caption() });
+    if (!askedApi && waited > (POST ? 2500 : 6000) && loggedIn()) askApi();
+    if (waited > 20000) return send({ caption: caption(), cover: meta("og:image") });
     setTimeout(tick, 500);
   }
   tick();
