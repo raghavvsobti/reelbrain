@@ -4,6 +4,7 @@ import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 
 import { PROVIDERS, PROVIDER_IDS, listModels, pickModel } from "../../src/providers";
 import { COST_NOTE } from "../../src/components/Cost";
 import { money, tokens } from "../../src/cost";
+import { KeyboardForm } from "../../src/keyboard";
 import { useStore } from "../../src/store";
 import { allStyles, autoStyles } from "../../src/styles";
 import { pageMaker } from "../../src/summarize";
@@ -81,7 +82,7 @@ export default function Settings() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: space(4), paddingBottom: space(12) }}>
+    <KeyboardForm style={{ backgroundColor: t.bg }} contentContainerStyle={{ padding: space(4), paddingBottom: space(12) }}>
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(3) }}>Theme</Text>
         <View accessibilityRole="radiogroup" style={{ flexDirection: "row", gap: 4, padding: 4, borderRadius: 16, backgroundColor: t.sub }}>
@@ -286,6 +287,6 @@ export default function Settings() {
       <Text style={{ color: t.muted, marginTop: space(6), lineHeight: 20, fontSize: 13 }}>
         Free tiers have daily limits. Personal use stays well under them. Notes live on this device only.
       </Text>
-    </ScrollView>
+    </KeyboardForm>
   );
 }

@@ -4,6 +4,7 @@ import { ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NoteVersions } from "../src/components/NoteVersions";
 import { Cost } from "../src/components/Cost";
+import { KeyboardRoom } from "../src/keyboard";
 import { useStore } from "../src/store";
 import { space, useTheme } from "../src/theme";
 import { Button, Chip, Empty, SummaryView, styles } from "../src/ui";
@@ -81,7 +82,7 @@ export default function Review() {
   const canSave = Boolean(folderId) || (adding && newName.trim().length > 0);
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <KeyboardRoom on={adding} inset style={{ backgroundColor: t.bg }}>
       <Stack.Screen options={{ title: `${pos + 1} of ${order.length}` }} />
       <NoteVersions key={item.id} item={item} review onFull={setFull}>
       <ScrollView contentContainerStyle={{ padding: space(5), paddingBottom: space(24) }}>
@@ -127,9 +128,11 @@ export default function Review() {
             value={newName}
             onChangeText={setNewName}
             onSubmitEditing={save}
+            returnKeyType="done"
+            accessibilityLabel="New folder name"
             placeholder="Folder name, e.g. Fitness"
             placeholderTextColor={t.muted}
-            style={[styles.input, { color: t.text, borderColor: t.border, marginBottom: space(3) }]}
+            style={[styles.input, { color: t.text, borderColor: t.border, marginTop: space(1), marginBottom: space(3) }]}
           />
         )}
         <View style={{ flexDirection: "row", gap: space(2), marginTop: space(1) }}>
@@ -145,6 +148,6 @@ export default function Review() {
           <Button label="Save & next" onPress={save} disabled={!canSave} style={{ flex: 1 }} />
         </View>
       </View>
-    </View>
+    </KeyboardRoom>
   );
 }

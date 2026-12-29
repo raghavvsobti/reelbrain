@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
+import { KeyboardForm } from "../../src/keyboard";
 import { useStore } from "../../src/store";
 import { DEFAULT_STYLES, LOOKS, findStyle, isBuiltIn } from "../../src/styles";
 import { isNetworkError } from "../../src/retry";
@@ -16,6 +17,11 @@ Leave out [what they do not need].`;
 
 /** Edits a style's prompt, or makes a new style. The AI rewrites the prompt on request. */
 export default function EditStyle() {
+  // The form copies the style once, when it opens, so the saved styles have to be there first.
+  return useStore().loaded ? <Editor /> : null;
+}
+
+function Editor() {
   const t = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -80,9 +86,9 @@ export default function EditStyle() {
   const edited = !!original && !!settings.styleEdits?.[original.id];
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Stack.Screen options={{ title: isNew ? "New style" : "Edit style" }} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space(4), paddingBottom: space(12), maxWidth: 760, width: "100%", alignSelf: "center" }}>
+      <KeyboardForm contentContainerStyle={{ padding: space(4), paddingBottom: space(12), maxWidth: 760, width: "100%", alignSelf: "center" }}>
         <Text style={{ color: t.muted, lineHeight: 21 }}>
           The prompt tells the AI how to write this version. Reelbrain adds the rules that keep your facts exact and the page working.
         </Text>
@@ -133,7 +139,7 @@ export default function EditStyle() {
         {(edited || (from && !isBuiltIn(from.id))) && (
           <Button label={original ? "Reset to original" : "Delete style"} kind="danger" onPress={reset} style={{ marginTop: space(3) }} />
         )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardForm>
+    </View>
   );
 }

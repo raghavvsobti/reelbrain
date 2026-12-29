@@ -1,7 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { sectionsToText, textToSections } from "../../src/prompt";
+import { KeyboardForm } from "../../src/keyboard";
 import { useStore } from "../../src/store";
 import { space, useTheme } from "../../src/theme";
 import { Button, Chip, Empty, styles } from "../../src/ui";
@@ -23,6 +24,11 @@ const tagList = (s: string) => [
 
 /** Writes a new note or edits a saved one. The route id is "new" for a new note. */
 export default function EditNote() {
+  // The form copies the note once, when it opens. Before the notes are loaded it would copy nothing.
+  return useStore().loaded ? <Editor /> : null;
+}
+
+function Editor() {
   const t = useTheme();
   const router = useRouter();
   const { id, folder: startFolder } = useLocalSearchParams<{ id: string; folder?: string }>();
@@ -109,10 +115,9 @@ export default function EditNote() {
   const area = [...field, { minHeight: 96, textAlignVertical: "top" as const }];
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Stack.Screen options={{ title: isNew ? "New note" : "Edit note" }} />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
+      <KeyboardForm
         contentContainerStyle={{ padding: space(4), paddingBottom: space(12), maxWidth: 760, width: "100%", alignSelf: "center" }}
       >
         <Label text="Title" />
@@ -242,8 +247,8 @@ export default function EditNote() {
           )}
           <Button label={isNew ? "Save note" : "Save changes"} icon="checkmark" onPress={save} style={{ flex: 1 }} />
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardForm>
+    </View>
   );
 }
 

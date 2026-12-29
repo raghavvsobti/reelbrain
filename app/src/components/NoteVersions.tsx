@@ -1,9 +1,10 @@
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, BackHandler, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Animated, BackHandler, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pageLinks } from "../page";
+import { KeyboardRoom } from "../keyboard";
 import { useStore } from "../store";
 import { allStyles, findStyle } from "../styles";
 import { lift, radius, space, useTheme } from "../theme";
@@ -72,6 +73,12 @@ export function NoteVersions({ item, review = false, onFull, children }: Props) 
     makePage(item.id, styleId, ask);
     setPicked(styleId);
     setSheet(null);
+  };
+  const wasSmall = useRef(false);
+  const closeChange = () => {
+    setSheet(null);
+    if (wasSmall.current) setBig(false);
+    wasSmall.current = false;
   };
   const pick = (k: string) => {
     setPicked(k);
@@ -158,7 +165,14 @@ export function NoteVersions({ item, review = false, onFull, children }: Props) 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={ready ? "Ask AI to change this" : "Choose a note type"}
-            onPress={() => setSheet(ready ? "change" : "versions")}
+            onPress={() => {
+              // Typing needs the whole screen: the box sits right above the keyboard.
+              if (ready && !big) {
+                wasSmall.current = true;
+                setBig(true);
+              }
+              setSheet(ready ? "change" : "versions");
+            }}
             style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 7, height: 44, paddingHorizontal: space(4), borderRadius: 22, backgroundColor: t.accent, opacity: pressed ? 0.8 : 1 })}
           >
             <Icon name="sparkles" size={17} color={t.accentText} />
@@ -171,8 +185,13 @@ export function NoteVersions({ item, review = false, onFull, children }: Props) 
       <Sheet open={sheet === "versions"} title="Choose a note type" onClose={() => setSheet(null)}>
         <VersionList item={item} current={id} onPick={pick} onMake={make} onLeave={() => setSheet(null)} />
       </Sheet>
-      <Sheet open={sheet === "change"} title={`Change ${nameOf(id)}`} onClose={() => setSheet(null)}>
-        <ChangeBox onSend={(ask) => make(id, ask)} />
+      <Sheet inline open={sheet === "change"} title={`Change ${nameOf(id)}`} onClose={closeChange}>
+        <ChangeBox
+          onSend={(ask) => {
+            make(id, ask);
+            closeChange();
+          }}
+        />
       </Sheet>
       <Sheet open={sheet === "more"} title={nameOf(id)} onClose={() => setSheet(null)}>
         <Cost item={item} />
@@ -289,15 +308,24 @@ function ChangeBox({ onSend }: { onSend: (ask: string) => void }) {
   );
 }
 
-function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/** A panel from the bottom. inline: part of the screen, not a pop-up window. Android tells only the screen about the keyboard. */
+function Sheet({ open, title, onClose, children, inline }: { inline?: boolean; open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [shown, setShown] = useState(open);
   useEffect(() => setShown(open), [open]);
+  // A pop-up window does the back button itself. An inline sheet has to ask for it.
+  useEffect(() => {
+    if (!inline || !shown) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [inline, shown, onClose]);
   if (!shown) return null;
-  return (
-    <Modal transparent visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === "web" ? undefined : "padding"} style={{ flex: 1, justifyContent: "flex-end" }}>
+  const sheet = (
+      <View style={{ flex: 1, justifyContent: "flex-end" }}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,.45)" }} />
         <View style={{ maxHeight: "86%", width: "100%", maxWidth: 640, alignSelf: "center", backgroundColor: t.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: space(4) }}>
           <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space(5) }}>
@@ -308,7 +336,17 @@ function Sheet({ open, title, onClose, children }: { open: boolean; title: strin
             {children}
           </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+      </View>
+  );
+  if (inline)
+    return (
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+        <KeyboardRoom inset>{sheet}</KeyboardRoom>
+      </View>
+    );
+  return (
+    <Modal transparent visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      {sheet}
     </Modal>
   );
 }

@@ -18,6 +18,8 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
+        // The bar would sit between the form and the keyboard.
+        tabBarHideOnKeyboard: true,
         headerStyle: { backgroundColor: t.bg },
         headerTintColor: t.text,
         headerShadowVisible: false,
