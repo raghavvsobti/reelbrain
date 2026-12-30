@@ -1,5 +1,7 @@
 """Check real Play AAB/APK manifests, signer identity and 64-bit ELF segment alignment."""
 import argparse
+import hashlib
+import ssl
 import pathlib
 import re
 import struct
@@ -29,10 +31,13 @@ def manifest(xml, version):
 
 
 def apk_certificate(output):
-    hashes = re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9]{64})\s*$", output, re.M)
-    assert len(hashes) == 1, "Expected exactly one APK signer"
-    return hashes[0].lower()
-
+    # apksigner has used both "#1" and SDK-range labels for certificate output.
+    # Obtain verified certificate bytes directly rather than matching its human-readable label.
+    certs = re.findall(r"-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----", output)
+    digests = {hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert)).hexdigest() for cert in certs}
+    # Some Android SDK ranges may repeat the same certificate. Different certificates fail closed.
+    assert len(digests) == 1, f"Expected exactly one APK signer certificate; found {len(digests)} distinct fingerprints"
+    return next(iter(digests))
 
 def aab_certificate(output):
     hashes = re.findall(r"^\s*SHA256:\s*([a-fA-F0-9:]{64,95})\s*$", output, re.M)

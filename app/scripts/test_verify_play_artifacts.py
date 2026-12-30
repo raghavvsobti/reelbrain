@@ -1,4 +1,5 @@
 import struct
+import hashlib
 import unittest
 
 from verify_play_artifacts import manifest, apk_certificate, aab_certificate, verify_elf
@@ -26,7 +27,11 @@ class VerificationTest(unittest.TestCase):
 
     def test_cert_digests(self):
         sha = "ab" * 32
-        self.assertEqual(apk_certificate("Signer #1 certificate SHA-256 digest: " + sha), sha)
+        pem = "-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----"
+        self.assertEqual(apk_certificate("Signer (minSdkVersion=24, maxSdkVersion=32)\n" + pem), hashlib.sha256(b"abc").hexdigest())
+        self.assertEqual(apk_certificate(pem + "\n" + pem), hashlib.sha256(b"abc").hexdigest())
+        with self.assertRaises(AssertionError):
+            apk_certificate(pem + "\n-----BEGIN CERTIFICATE-----\nZGVm\n-----END CERTIFICATE-----")
         self.assertEqual(aab_certificate("  SHA256: " + ":".join(["AB"] * 32)), sha)
         with self.assertRaises(AssertionError):
             apk_certificate("No cert")

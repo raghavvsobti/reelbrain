@@ -79,7 +79,7 @@ jobs:
           java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$aab" > bundle-config.txt
           grep PAGE_ALIGNMENT_16K bundle-config.txt
           "$tools/zipalign" -c -P 16 -v 4 "$apk" > apk-alignment.txt
-          "$tools/apksigner" verify --verbose --print-certs "$apk" > apk-signature.txt
+          "$tools/apksigner" verify --verbose --print-certs-pem "$apk" > apk-signature.txt
           jarsigner -J-Duser.language=en -J-Duser.country=US -verify "$aab" > aab-signature.txt
           grep -Fx 'jar verified.' aab-signature.txt
           keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$aab" > aab-certificate.txt
