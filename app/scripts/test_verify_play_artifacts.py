@@ -5,7 +5,7 @@ import unittest
 from verify_play_artifacts import manifest, apk_certificate, aab_certificate, verify_elf
 
 A = "http://schemas.android.com/apk/res/android"
-BASE = f'<manifest xmlns:android="{A}" package="com.recap.app" android:versionCode="100001"><uses-sdk android:targetSdkVersion="36"/>{{}}</manifest>'
+BASE = f'<manifest xmlns:android="{A}" package="com.raghavvsobti.reelbrain" android:versionCode="100001"><uses-sdk android:targetSdkVersion="36"/>{{}}</manifest>'
 
 
 def elf(align, offset=0, vaddr=0):
@@ -20,6 +20,8 @@ def elf(align, offset=0, vaddr=0):
 class VerificationTest(unittest.TestCase):
     def test_manifest_rejects_permission_and_version(self):
         self.assertEqual(manifest(BASE.format(""), 100001)[0], 36)
+        with self.assertRaises(AssertionError):
+            manifest(BASE.format("").replace("com.raghavvsobti.reelbrain", "com.recap.app"), 100001)
         with self.assertRaises(AssertionError):
             manifest(BASE.format('<uses-permission android:name="android.permission.READ_SMS"/>'), 100001)
         with self.assertRaises(AssertionError):

@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-PACKAGE = "com.recap.app"
+PACKAGE = "com.raghavvsobti.reelbrain"
 FORBIDDEN = {
     "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "READ_SMS",
     "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED",
