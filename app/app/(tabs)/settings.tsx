@@ -1,3 +1,4 @@
+import { playStore } from "../../src/play";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -201,21 +202,25 @@ export default function Settings() {
         />
       </View>
 
+      <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(3) }}>
+        AI requests send selected content to the configured provider. When a model cannot read media, a different configured provider may receive the actual clip, images, or audio, and the summarizer receives the extracted notes. Provider retention, training and billing depend on your account and terms. Manual notes do not require an AI key. Only share material you have permission to process.
+      </Text>
       <Button label={saved ? "Saved ✓" : "Save"} onPress={save} />
 
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Note types</Text>
         <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(2) }}>
-          Every note starts as a plain note. Open it to pick another type. Tick a type here to make it for every new note, at one more AI request each. Tap the pencil to change a prompt.
+          {playStore ? "Every note starts plain. Open it to request another type; Play requires approval before sending a note to AI. Tap the pencil to change a prompt." : "Every note starts as a plain note. Open it to pick another type. Tick a type here to make it for every new note, at one more AI request each. Tap the pencil to change a prompt."}
         </Text>
         {allStyles(settings).map((s) => {
-          const on = autoStyles(settings).includes(s.id);
+          const on = !playStore && autoStyles(settings).includes(s.id);
           return (
             <View key={s.id} style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: t.border }}>
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={`Make ${s.name} for every new note`}
+                disabled={playStore}
                 onPress={() => updateSettings({ autoStyles: on ? autoStyles(settings).filter((x) => x !== s.id) : [...autoStyles(settings), s.id] })}
                 style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), minHeight: 52 }}
               >
@@ -250,7 +255,7 @@ export default function Settings() {
         )}
       </View>
 
-      {Platform.OS !== "web" && (
+      {!playStore && Platform.OS !== "web" && (
         <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
           <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Instagram</Text>
           <Text style={{ color: settings.instagramLoggedIn ? t.ok : t.muted, lineHeight: 21, marginBottom: space(3) }}>
@@ -264,7 +269,7 @@ export default function Settings() {
             onPress={() => router.push("/instagram-login")}
           />
           <Text style={{ color: t.muted, fontSize: 13, marginTop: space(2), lineHeight: 19 }}>
-            Instagram's rules forbid automated access. A few Reels a day is low risk. Use a spare account if you worry.
+            Instagram restricts automated access. Only use media and accounts you are authorized to access.
           </Text>
         </View>
       )}

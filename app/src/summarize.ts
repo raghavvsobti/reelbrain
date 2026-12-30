@@ -1,3 +1,4 @@
+import { playStore } from "./play";
 import { Platform } from "react-native";
 import { discardVideo, readVideo, readVideoBase64, videoSize } from "./files";
 import { geminiGenerate, geminiParts, geminiText, geminiUploadFile, geminiWatch } from "./gemini";
@@ -66,6 +67,9 @@ export async function summarizeItem(
   }
 
   const url = item.url;
+  if (playStore && detectPlatform(url) !== "other") {
+    throw new SummarizeError("For social videos in the Play build, share a file you own or have permission to use, a screenshot, or your own notes instead. Automatic social-media retrieval is not available.");
+  }
   if (detectPlatform(url) === "other") {
     onStatus("Reading the page…");
     const page = await withRetry(() => readWebPage(url), (n, of) => onStatus(`The page did not answer. Retry ${n} of ${of}…`));

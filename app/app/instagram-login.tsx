@@ -1,3 +1,4 @@
+import { playStore } from "../src/play";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, Text, View } from "react-native";
@@ -14,10 +15,10 @@ export default function InstagramLogin() {
   const { settings, updateSettings } = useStore();
   const [loggedIn, setLoggedIn] = useState(!!settings.instagramLoggedIn);
 
-  if (Platform.OS === "web") {
+  if (playStore || Platform.OS === "web") {
     return (
       <View style={{ flex: 1, padding: space(4), backgroundColor: t.bg }}>
-        <Text style={{ color: t.text }}>Instagram login works in the phone app only.</Text>
+        <Text style={{ color: t.text }}>{playStore ? "Instagram login is not available in the Play build. Share a permitted file or your own notes." : "Instagram login works in the phone app only."}</Text>
       </View>
     );
   }

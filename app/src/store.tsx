@@ -1,3 +1,5 @@
+import { playStore } from "./play";
+import { mayDispatch, pageWorkActive, routeIdentity } from "./play-consent";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createContext,
@@ -9,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { AppState } from "react-native";
+import { Alert, AppState } from "react-native";
 import { clearDoneNotice, keepAlive, queueIdle } from "./background";
 import { detectPlatform, extractUrl, instagramShortcode } from "./links";
 import { importVideo, type VideoInput } from "./files";
@@ -19,7 +21,7 @@ import { addUse } from "./cost";
 import { autoStyles, findStyle, isBuiltIn } from "./styles";
 import { buildPage, discardVideo, summarizeItem } from "./summarize";
 import { OFFLINE_MESSAGE, SummarizeError, isNetworkError } from "./retry";
-import { DEFAULT_MODELS, emptyKeys } from "./providers";
+import { DEFAULT_MODELS, emptyKeys, PROVIDERS, PROVIDER_IDS } from "./providers";
 import type { Folder, Item, NoteStyle, PageInfo, Picture, Settings, Summary, Spend, Usage } from "./types";
 
 const KEY = "recap:v1";
@@ -116,7 +118,7 @@ function queued(settings: Settings, styleId: string, before?: PageInfo, ask?: st
 function loadPages(i: Item & { page?: PageInfo["state"]; pageVersion?: number }): Item["pages"] {
   const pages = i.pages ?? (i.page ? { kid: { state: i.page, version: i.pageVersion ?? 0, name: "Fun page", look: "fun" as const } } : undefined);
   if (!pages) return undefined;
-  return Object.fromEntries(Object.entries(pages).map(([k, p]) => [k, p.state === "building" ? { ...p, state: "queued" as const } : p]));
+  return Object.fromEntries(Object.entries(pages).map(([k, p]) => [k, playStore && (p.state === "queued" || p.state === "building") ? { ...p, state: "failed" as const, error: "Request this page again to send it to AI." } : p.state === "building" ? { ...p, state: "queued" as const } : p]));
 }
 
 function discardFiles(i?: Item) {
@@ -132,6 +134,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   dataRef.current = data;
   const running = useRef(new Set<string>());
   const drawing = useRef(false);
+  // Never persist approval with a queued file or restore it across an app restart.
+  const approvals = useRef(new Map<string, string>());
+  const pageApprovals = useRef(new Map<string, string>());
+  const route = (settings: Settings) => routeIdentity(settings.provider + "/" + (settings.pageProvider ?? ""), PROVIDER_IDS.filter((id) => !!settings.keys[id]));
+  const requestApproval = useCallback((id: string) => {
+    const { items, settings } = dataRef.current;
+    const item = items.find((i) => i.id === id);
+    if (!item || (item.status !== "pending" && item.status !== "failed")) return;
+    if (!settings.keys[settings.provider]) {
+      Alert.alert("Connect a provider first", "Add an AI key in Settings. This item stays on your device.");
+      return;
+    }
+    const identity = route(settings);
+    const configured = PROVIDER_IDS.filter((p) => !!settings.keys[p]).map((p) => PROVIDERS[p].name).join(", ");
+    const content = item.kind === "pictures" ? "selected pictures and accompanying text" : item.kind === "file" ? "selected video (including audio and visual content)" : item.kind === "text" ? "shared text" : "link and retrieved page contents";
+    Alert.alert("Send to AI?", "The " + content + " may leave your device. Summarizer: " + PROVIDERS[settings.provider].name + ". Configured providers that may process content: " + configured + ". Providers may retain content or bill you under their terms. Only continue if you have permission to share the contents.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Send to AI", onPress: () => {
+        const current = dataRef.current;
+        const stillHere = current.items.some((i) => i.id === id && (i.status === "pending" || i.status === "failed"));
+        if (!stillHere || route(current.settings) !== identity) return;
+        approvals.current.set(id, identity);
+        setData((d) => ({ ...d, items: d.items.map((i) => i.id === id ? { ...i, status: "pending", error: undefined, retryAt: undefined } : i) }));
+      } },
+    ], { cancelable: true });
+  }, []);
 
   // Load once. Items left "processing" by a killed app go back to the queue.
   useEffect(() => {
@@ -147,6 +175,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ...i,
             status: i.status === "processing" ? "pending" : i.status,
             pages: loadPages(i),
+            ...(playStore ? { retryAt: undefined } : {}),
           })),
         });
       })
@@ -184,6 +213,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const queue = items.filter(
       (i) =>
         !running.current.has(i.id) &&
+        mayDispatch(playStore, approvals.current.get(i.id), route(settings)) &&
         (i.status === "pending" || (i.status === "failed" && i.retryAt !== undefined && i.retryAt <= now)),
     );
     const free = CONCURRENCY - running.current.size;
@@ -202,7 +232,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             pictures: undefined,
             autoRetries: undefined,
             retryAt: undefined,
-            pages: Object.fromEntries(autoStyles(dataRef.current.settings).map((s) => [s, queued(dataRef.current.settings, s)])),
+            pages: Object.fromEntries((playStore ? [] : autoStyles(dataRef.current.settings)).map((s) => [s, queued(dataRef.current.settings, s)])),
           });
           // The notes are saved. The video and pictures are no longer needed.
           discardFiles(item);
@@ -212,7 +242,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const offline = !(e instanceof SummarizeError) && isNetworkError(e);
           const transient = e instanceof SummarizeError ? e.transient : offline;
           const used = item.autoRetries ?? 0;
-          const wait = AUTO_RETRY_MINUTES[used];
+          const wait = playStore ? undefined : AUTO_RETRY_MINUTES[used];
           patchItem(item.id, {
             status: "failed",
             progress: undefined,
@@ -223,6 +253,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         .finally(() => {
           running.current.delete(item.id);
+          approvals.current.delete(item.id);
           setTimeout(pump, 0);
         });
     }
@@ -234,7 +265,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { items, settings } = dataRef.current;
     let found: { item: Item; styleId: string } | undefined;
     for (const item of items) {
-      const hit = item.result && Object.entries(item.pages ?? {}).find(([, p]) => p.state === "queued");
+      const hit = item.result && Object.entries(item.pages ?? {}).find(([style, p]) => p.state === "queued" && mayDispatch(playStore, pageApprovals.current.get(item.id + "/" + style), route(settings)));
       if (hit) {
         found = { item, styleId: hit[0] };
         break;
@@ -262,7 +293,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const info = now?.pages?.[styleId];
       if (!now || !info) return;
       // Edited while the page was being built: build it again from the new text.
-      if (now.result !== note) return patchPage(item.id, styleId, { state: "queued", ask: undefined });
+      if (now.result !== note) return patchPage(item.id, styleId, { state: playStore ? "failed" : "queued", ask: undefined, ...(playStore ? { error: "Note changed; request this page again." } : {}) });
       await savePage(item.id, styleId, html);
       patchPage(item.id, styleId, { state: "ready", version: info.version + 1, ask: undefined });
     })()
@@ -273,6 +304,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
       )
       .finally(() => {
+        pageApprovals.current.delete(item.id + "/" + styleId);
         drawing.current = false;
         setTimeout(pumpPages, 0);
       });
@@ -282,7 +314,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loaded) pumpPages();
     if (loaded) pump();
-  }, [data.items, data.settings.provider, data.settings.keys, loaded, pump, pumpPages]);
+  }, [data.items, data.settings.provider, data.settings.keys, data.settings.pageProvider, loaded, pump, pumpPages]);
 
   // Wake up when the next automatic retry is due.
   useEffect(() => {
@@ -307,9 +339,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!loaded) return;
     const hasKey = !!data.settings.keys[data.settings.provider];
-    const active = data.items.filter((i) => i.status === "pending" || i.status === "processing").length;
+    const active = data.items.filter((i) => i.status === "processing" || (i.status === "pending" && mayDispatch(playStore, approvals.current.get(i.id), route(data.settings)))).length;
     const drawingCount = data.items.reduce(
-      (n, i) => n + Object.values(i.pages ?? {}).filter((p) => p.state === "queued" || p.state === "building").length,
+      (n, i) => n + Object.entries(i.pages ?? {}).filter(([style, p]) => pageWorkActive(p.state, playStore, pageApprovals.current.get(i.id + "/" + style), route(data.settings))).length,
       0,
     );
     const waiting = data.items.filter((i) => i.status === "failed" && i.retryAt !== undefined).length;
@@ -317,7 +349,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     else if (drawingCount > 0) keepAlive(`Drawing ${drawingCount} ${drawingCount === 1 ? "note page" : "note pages"}`);
     else if (hasKey && waiting > 0) keepAlive(`Waiting to retry ${waiting} ${waiting === 1 ? "note" : "notes"}`);
     else queueIdle(data.items.filter((i) => i.status === "ready").length);
-  }, [data.items, data.settings.keys, data.settings.provider, loaded]);
+  }, [data.items, data.settings.keys, data.settings.provider, data.settings.pageProvider, loaded]);
 
   const addLink = useCallback((text: string) => {
     let url = extractUrl(text);
@@ -413,8 +445,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addPictures,
       addText,
       addShared,
-      retry: (id) =>
-        patchItem(id, { status: "pending", error: undefined, progress: undefined, autoRetries: 0, retryAt: undefined }),
+      retry: (id) => {
+        if (playStore) requestApproval(id);
+        else patchItem(id, { status: "pending", error: undefined, progress: undefined, autoRetries: 0, retryAt: undefined });
+      },
       retryFailed: () =>
         setData((d) => ({
           ...d,
@@ -459,18 +493,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ...(url !== undefined && i.kind !== "file" ? { url: url.trim() } : {}),
               // New words need new pages.
               ...(!same && i.pages
-                ? { pages: Object.fromEntries(Object.entries(i.pages).map(([k, p]) => [k, queued(d.settings, k, p)])) }
+                ? { pages: Object.fromEntries(Object.entries(i.pages).map(([k, p]) => [k, playStore ? { ...p, state: "failed" as const, error: "Note changed; request this page again." } : queued(d.settings, k, p)])) }
                 : {}),
             };
           }),
         })),
-      makePage: (id, styleId, ask) =>
-        setData((d) => ({
-          ...d,
-          items: d.items.map((i) =>
-            i.id === id ? { ...i, pages: { ...i.pages, [styleId]: queued(d.settings, styleId, i.pages?.[styleId], ask?.trim() || undefined) } } : i,
-          ),
-        })),
+      makePage: (id, styleId, ask) => {
+        const settings = dataRef.current.settings;
+        const identity = route(settings);
+        const act = () => {
+          if (playStore && route(dataRef.current.settings) !== identity) return;
+          pageApprovals.current.set(id + "/" + styleId, identity);
+          setData((d) => ({
+            ...d,
+            items: d.items.map((i) =>
+              i.id === id ? { ...i, pages: { ...i.pages, [styleId]: queued(d.settings, styleId, i.pages?.[styleId], ask?.trim() || undefined) } } : i,
+            ),
+          }));
+        };
+        if (!playStore) act();
+        else {
+          const p = settings.pageProvider && settings.keys[settings.pageProvider] ? settings.pageProvider : settings.provider;
+          Alert.alert("Generate page with AI?", "This sends the note and any change instructions to " + PROVIDERS[p].name + ". Provider terms and billing apply.", [
+            { text: "Cancel", style: "cancel" }, { text: "Send to AI", onPress: act },
+          ], { cancelable: true });
+        }
+      },
       keepPage: (id, styleId) => patchPage(id, styleId, { state: "ready", error: undefined, ask: undefined }),
       removePage: (id, styleId) => {
         dropPage(id, styleId);
@@ -537,9 +585,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items: d.items.map((i) => (i.folderId === id ? { ...i, folderId: undefined } : i)),
         })),
       book,
-      updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
+      updateSettings: (s) => setData((d) => {
+        const settings = { ...d.settings, ...s };
+        const changed = playStore && route(settings) !== route(d.settings);
+        return {
+          ...d, settings,
+          ...(changed ? { items: d.items.map((i) => ({
+            ...i, pages: i.pages && Object.fromEntries(Object.entries(i.pages).map(([style, page]) => [
+              style, page.state === "queued" ? { ...page, state: "failed" as const, error: "Provider changed. Request this page again." } : page,
+            ])),
+          })) } : {}),
+        };
+      }),
     }),
-    [data, loaded, addLink, addFile, addPictures, addText, addShared, patchItem, patchPage, book],
+    [data, loaded, addLink, addFile, addPictures, addText, addShared, patchItem, patchPage, book, requestApproval],
   );
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

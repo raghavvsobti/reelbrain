@@ -1,3 +1,4 @@
+import { playStore } from "../../src/play";
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
@@ -26,7 +27,7 @@ export default function Inbox() {
   const inbox = items.filter((i) => i.status !== "saved");
   const ready = inbox.filter((i) => i.status === "ready").length;
   const failed = inbox.filter((i) => i.status === "failed").length;
-  const busy = inbox.filter((i) => i.status === "pending" || i.status === "processing").length;
+  const busy = inbox.filter((i) => i.status === "processing" || (!playStore && i.status === "pending")).length;
 
   const add = async (value?: string) => {
     const input = value ?? text;
@@ -121,7 +122,7 @@ export default function Inbox() {
               style={{ marginTop: space(1) }}
             />
           )}
-          {failed > 0 && (
+          {!playStore && failed > 0 && (
             <Button
               label={`Retry ${failed} failed`}
               kind="ghost"
@@ -143,7 +144,7 @@ export default function Inbox() {
       ListEmptyComponent={
         <Empty
           title="Your inbox is empty"
-          body="Tap Share on a Reel, a Short or a post with slides, and pick Reelbrain. Screenshots and pages from other apps work too. It lands here, and you keep scrolling."
+          body={playStore ? "Share a permitted video file, screenshot or your own text. Manual notes work without an AI key. Automatic social-media link retrieval is not available." : "Tap Share on a Reel, a Short or a post with slides, and pick Reelbrain. Screenshots and pages from other apps work too. It lands here, and you keep scrolling."}
         />
       }
       renderItem={({ item }) => (
@@ -212,7 +213,7 @@ function InboxRow({
             icon="checkmark-circle"
           />
         )}
-        {item.status === "pending" && <Pill label="Waiting" icon="time-outline" />}
+        {item.status === "pending" && <Pill label={playStore ? "Needs approval" : "Waiting"} icon="time-outline" />}
         {item.status === "failed" && <Pill label="Failed" tone="danger" icon="alert-circle" />}
       </View>
       <Text style={{ color: t.text, fontSize: 16, fontWeight: "700", lineHeight: 22 }} numberOfLines={2}>
@@ -234,9 +235,9 @@ function InboxRow({
           Tip: take screenshots of the post, or save the video, and share those to Reelbrain.
         </Text>
       )}
-      {item.status === "failed" && (
+      {(item.status === "failed" || (playStore && item.status === "pending")) && (
         <View style={{ flexDirection: "row", gap: space(2), marginTop: space(3) }}>
-          <Button label="Retry" kind="ghost" icon="refresh" onPress={onRetry} style={styles.btnSmall} />
+          <Button label={playStore ? "Review & summarize" : "Retry"} kind="ghost" icon="refresh" onPress={onRetry} style={styles.btnSmall} />
           <Button label="Remove" kind="danger" icon="trash-outline" onPress={onRemove} style={styles.btnSmall} />
         </View>
       )}

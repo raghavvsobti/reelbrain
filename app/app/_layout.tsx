@@ -1,3 +1,4 @@
+import { playStore } from "../src/play";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
@@ -69,7 +70,7 @@ function AppStack() {
     <>
       <StatusBar style={dark ? "light" : "dark"} />
       <ShareCatcher />
-      {Platform.OS !== "web" && <InstagramFetcher />}
+      {!playStore && Platform.OS !== "web" && <InstagramFetcher />}
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: t.bg },
