@@ -1,10 +1,10 @@
-name: Play bundle preflight
+name: Play native AAB and APK preflight
 on:
   pull_request:
   workflow_dispatch:
     inputs:
       sign_for_upload:
-        description: Sign with the configured Play upload key (never publishes)
+        description: Sign both native artifacts with the configured Play upload key (never publishes)
         type: boolean
         default: false
 permissions:
@@ -37,7 +37,7 @@ jobs:
         working-directory: app
       - run: npx expo prebuild -p android --no-install
         working-directory: app
-      - name: Build Play bundle
+      - name: Build Play AAB and APK with native Gradle
         working-directory: app
         env:
           SIGN_FOR_UPLOAD: ${{ inputs.sign_for_upload || false }}
@@ -55,30 +55,49 @@ jobs:
             key="$RUNNER_TEMP/play-upload.jks"
             trap 'rm -f "$key"' EXIT
             printf '%s' "$PLAY_UPLOAD_KEYSTORE" | base64 -d > "$key"
+            # Check the exact upload certificate from the supplied key. Never export the private key.
+            keytool -exportcert -keystore "$key" -storepass:env PLAY_UPLOAD_STORE_PASSWORD -alias "$PLAY_UPLOAD_KEY_ALIAS" | sha256sum | cut -d ' ' -f1 > "$RUNNER_TEMP/play-expected-cert.sha256"
             flags=(-Pandroid.injected.signing.store.file="$key" -Pandroid.injected.signing.store.password="$PLAY_UPLOAD_STORE_PASSWORD" -Pandroid.injected.signing.key.alias="$PLAY_UPLOAD_KEY_ALIAS" -Pandroid.injected.signing.key.password="$PLAY_UPLOAD_KEY_PASSWORD")
           fi
-          cd android && ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon "${flags[@]}"
-      - name: Verify bundle and manifest
+          cd android && ./gradlew bundleRelease assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon "${flags[@]}"
+      - name: Test manifest, signature and ELF verification rules
+        run: python3 -m unittest discover -s app/scripts -p 'test_verify_play_artifacts.py'
+      - name: Verify native release artifacts
         run: |
+          set -euo pipefail
+          aab=app/android/app/build/outputs/bundle/release/app-release.aab
+          apk=app/android/app/build/outputs/apk/release/app-release.apk
+          test -s "$aab" && test -s "$apk"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          analyzer=$(find "$sdk/cmdline-tools" -type f -path '*/bin/apkanalyzer' | sort -V | tail -1)
+          tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$analyzer" && test -x "$tools/apksigner" && test -x "$tools/zipalign"
           curl --fail --silent --show-error --location -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
-          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=app/android/app/build/outputs/bundle/release/app-release.aab
-          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle=app/android/app/build/outputs/bundle/release/app-release.aab > manifest.xml
-          python3 - <<'CHECK'
-          import xml.etree.ElementTree as ET
-          r = ET.parse("manifest.xml").getroot()
-          a = "{http://schemas.android.com/apk/res/android}"
-          assert int(r.find("uses-sdk").get(a+"targetSdkVersion")) >= 36
-          forbidden = { "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "READ_SMS", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW" }
-          perms = {e.get(a+"name", "").split(".")[-1] for e in r if e.tag.startswith("uses-permission")}
-          assert not perms & forbidden, perms & forbidden
-          # Foreground dataSync and notification permissions are reviewed separately.
-          CHECK
-          java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle=app/android/app/build/outputs/bundle/release/app-release.aab > bundle-config.txt
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$aab"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$aab" > aab-manifest.xml
+          "$analyzer" manifest print "$apk" > apk-manifest.xml
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$aab" > bundle-config.txt
           grep PAGE_ALIGNMENT_16K bundle-config.txt
+          "$tools/zipalign" -c -P 16 -v 4 "$apk" > apk-alignment.txt
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > apk-signature.txt
+          jarsigner -J-Duser.language=en -J-Duser.country=US -verify "$aab" > aab-signature.txt
+          grep -Fx 'jar verified.' aab-signature.txt
+          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$aab" > aab-certificate.txt
+          python3 app/scripts/verify_play_artifacts.py \
+            --aab "$aab" --apk "$apk" --version "$PLAY_VERSION_CODE" \
+            --aab-manifest aab-manifest.xml --apk-manifest apk-manifest.xml \
+            --aab-cert aab-certificate.txt --apk-cert apk-signature.txt \
+            --expected-cert "$RUNNER_TEMP/play-expected-cert.sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: play-${{ inputs.sign_for_upload && 'upload-signed' || 'test-only' }}
+          name: play-native-${{ inputs.sign_for_upload && 'upload-signed' || 'test-only' }}
           path: |
             app/android/app/build/outputs/bundle/release/app-release.aab
-            manifest.xml
+            app/android/app/build/outputs/apk/release/app-release.apk
+            aab-manifest.xml
+            apk-manifest.xml
             bundle-config.txt
+            apk-alignment.txt
+            apk-signature.txt
+            aab-signature.txt
+            aab-certificate.txt
