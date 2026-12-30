@@ -5,6 +5,7 @@ module.exports = ({ config }) => {
     ...config,
     android: {
       ...config.android,
+      package: "com.raghavvsobti.reelbrain",
       versionCode: Number(process.env.PLAY_VERSION_CODE || config.android.versionCode),
       blockedPermissions: [
         ...(config.android.blockedPermissions || []),
