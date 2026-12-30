@@ -22,11 +22,6 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - run: |
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          manager=$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)
-          test -x "$manager" || { echo "::error::Android SDK command line tools not found in $sdk"; exit 1; }
-          if [[ ! -d "$sdk/platforms/android-37" ]]; then "$manager" --sdk_root="$sdk" "platforms;android-37"; fi
-          if [[ ! -d "$sdk/platforms/android-36" ]]; then "$manager" --sdk_root="$sdk" "platforms;android-36"; fi
           echo "PLAY_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
@@ -62,7 +57,7 @@ jobs:
             printf '%s' "$PLAY_UPLOAD_KEYSTORE" | base64 -d > "$key"
             flags=(-Pandroid.injected.signing.store.file="$key" -Pandroid.injected.signing.store.password="$PLAY_UPLOAD_STORE_PASSWORD" -Pandroid.injected.signing.key.alias="$PLAY_UPLOAD_KEY_ALIAS" -Pandroid.injected.signing.key.password="$PLAY_UPLOAD_KEY_PASSWORD")
           fi
-          cd android && ./gradlew bundleRelease -Pandroid.compileSdkVersion=37 -Pandroid.targetSdkVersion=36 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon "${flags[@]}"
+          cd android && ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon "${flags[@]}"
       - name: Verify bundle and manifest
         run: |
           curl --fail --silent --show-error --location -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
