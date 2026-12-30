@@ -73,7 +73,7 @@ jobs:
           r = ET.parse("manifest.xml").getroot()
           a = "{http://schemas.android.com/apk/res/android}"
           assert int(r.find("uses-sdk").get(a+"targetSdkVersion")) >= 36
-          forbidden = { "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "READ_SMS", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE" }
+          forbidden = { "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "READ_SMS", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW" }
           perms = {e.get(a+"name", "").split(".")[-1] for e in r if e.tag.startswith("uses-permission")}
           assert not perms & forbidden, perms & forbidden
           # Foreground dataSync and notification permissions are reviewed separately.
