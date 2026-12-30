@@ -210,16 +210,17 @@ export default function Settings() {
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Note types</Text>
         <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(2) }}>
-          Every note starts as a plain note. Open it to pick another type. Tick a type here to make it for every new note, at one more AI request each. Tap the pencil to change a prompt.
+          {playStore ? "Every note starts plain. Open it to request another type; Play requires approval before sending a note to AI. Tap the pencil to change a prompt." : "Every note starts as a plain note. Open it to pick another type. Tick a type here to make it for every new note, at one more AI request each. Tap the pencil to change a prompt."}
         </Text>
         {allStyles(settings).map((s) => {
-          const on = autoStyles(settings).includes(s.id);
+          const on = !playStore && autoStyles(settings).includes(s.id);
           return (
             <View key={s.id} style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderColor: t.border }}>
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={`Make ${s.name} for every new note`}
+                disabled={playStore}
                 onPress={() => updateSettings({ autoStyles: on ? autoStyles(settings).filter((x) => x !== s.id) : [...autoStyles(settings), s.id] })}
                 style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), minHeight: 52 }}
               >

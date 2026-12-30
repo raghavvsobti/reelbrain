@@ -21,8 +21,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
       - run: |
-          sdkmanager "platforms;android-36"
+          sdkmanager "platforms;android-37" "platforms;android-36"
           echo "PLAY_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
@@ -31,6 +32,8 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
+        working-directory: app
+      - run: node --experimental-strip-types scripts/play-consent.test.mjs
         working-directory: app
       - run: npm run typecheck
         working-directory: app
@@ -56,7 +59,7 @@ jobs:
             printf '%s' "$PLAY_UPLOAD_KEYSTORE" | base64 -d > "$key"
             flags=(-Pandroid.injected.signing.store.file="$key" -Pandroid.injected.signing.store.password="$PLAY_UPLOAD_STORE_PASSWORD" -Pandroid.injected.signing.key.alias="$PLAY_UPLOAD_KEY_ALIAS" -Pandroid.injected.signing.key.password="$PLAY_UPLOAD_KEY_PASSWORD")
           fi
-          cd android && ./gradlew bundleRelease -Pandroid.compileSdkVersion=36 -Pandroid.targetSdkVersion=36 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon "${flags[@]}"
+          cd android && ./gradlew bundleRelease -Pandroid.compileSdkVersion=37 -Pandroid.targetSdkVersion=36 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon "${flags[@]}"
       - name: Verify bundle and manifest
         run: |
           curl --fail --silent --show-error --location -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
@@ -73,6 +76,7 @@ jobs:
           # Foreground dataSync and notification permissions are reviewed separately.
           CHECK
           java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle=app/android/app/build/outputs/bundle/release/app-release.aab > bundle-config.txt
+          grep PAGE_ALIGNMENT_16K bundle-config.txt
       - uses: actions/upload-artifact@v4
         with:
           name: play-${{ inputs.sign_for_upload && 'upload-signed' || 'test-only' }}
