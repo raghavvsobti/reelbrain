@@ -1,3 +1,4 @@
+import { playStore } from "../../src/play";
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
@@ -143,7 +144,7 @@ export default function Inbox() {
       ListEmptyComponent={
         <Empty
           title="Your inbox is empty"
-          body="Tap Share on a Reel, a Short or a post with slides, and pick Reelbrain. Screenshots and pages from other apps work too. It lands here, and you keep scrolling."
+          body={playStore ? "Share a permitted video file, screenshot or your own text. Manual notes work without an AI key. Automatic social-media link retrieval is not available." : "Tap Share on a Reel, a Short or a post with slides, and pick Reelbrain. Screenshots and pages from other apps work too. It lands here, and you keep scrolling."}
         />
       }
       renderItem={({ item }) => (

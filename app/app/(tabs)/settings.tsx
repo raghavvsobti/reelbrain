@@ -1,3 +1,4 @@
+import { playStore } from "../../src/play";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -201,6 +202,9 @@ export default function Settings() {
         />
       </View>
 
+      <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(3) }}>
+        AI requests send selected content to the configured provider. When a model cannot read media, a different configured provider may receive the actual clip, images, or audio, and the summarizer receives the extracted notes. Provider retention, training and billing depend on your account and terms. Manual notes do not require an AI key. Only share material you have permission to process.
+      </Text>
       <Button label={saved ? "Saved ✓" : "Save"} onPress={save} />
 
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
@@ -250,7 +254,7 @@ export default function Settings() {
         )}
       </View>
 
-      {Platform.OS !== "web" && (
+      {!playStore && Platform.OS !== "web" && (
         <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
           <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Instagram</Text>
           <Text style={{ color: settings.instagramLoggedIn ? t.ok : t.muted, lineHeight: 21, marginBottom: space(3) }}>
@@ -264,7 +268,7 @@ export default function Settings() {
             onPress={() => router.push("/instagram-login")}
           />
           <Text style={{ color: t.muted, fontSize: 13, marginTop: space(2), lineHeight: 19 }}>
-            Instagram's rules forbid automated access. A few Reels a day is low risk. Use a spare account if you worry.
+            Instagram restricts automated access. Only use media and accounts you are authorized to access.
           </Text>
         </View>
       )}
