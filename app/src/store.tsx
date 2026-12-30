@@ -1,5 +1,5 @@
 import { playStore } from "./play";
-import { mayDispatch, routeIdentity } from "./play-consent";
+import { mayDispatch, pageWorkActive, routeIdentity } from "./play-consent";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createContext,
@@ -314,7 +314,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loaded) pumpPages();
     if (loaded) pump();
-  }, [data.items, data.settings.provider, data.settings.keys, loaded, pump, pumpPages]);
+  }, [data.items, data.settings.provider, data.settings.keys, data.settings.pageProvider, loaded, pump, pumpPages]);
 
   // Wake up when the next automatic retry is due.
   useEffect(() => {
@@ -341,7 +341,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const hasKey = !!data.settings.keys[data.settings.provider];
     const active = data.items.filter((i) => i.status === "processing" || (i.status === "pending" && mayDispatch(playStore, approvals.current.get(i.id), route(data.settings)))).length;
     const drawingCount = data.items.reduce(
-      (n, i) => n + Object.values(i.pages ?? {}).filter((p) => p.state === "queued" || p.state === "building").length,
+      (n, i) => n + Object.entries(i.pages ?? {}).filter(([style, p]) => pageWorkActive(p.state, playStore, pageApprovals.current.get(i.id + "/" + style), route(data.settings))).length,
       0,
     );
     const waiting = data.items.filter((i) => i.status === "failed" && i.retryAt !== undefined).length;
@@ -349,7 +349,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     else if (drawingCount > 0) keepAlive(`Drawing ${drawingCount} ${drawingCount === 1 ? "note page" : "note pages"}`);
     else if (hasKey && waiting > 0) keepAlive(`Waiting to retry ${waiting} ${waiting === 1 ? "note" : "notes"}`);
     else queueIdle(data.items.filter((i) => i.status === "ready").length);
-  }, [data.items, data.settings.keys, data.settings.provider, loaded]);
+  }, [data.items, data.settings.keys, data.settings.provider, data.settings.pageProvider, loaded]);
 
   const addLink = useCallback((text: string) => {
     let url = extractUrl(text);
@@ -585,7 +585,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items: d.items.map((i) => (i.folderId === id ? { ...i, folderId: undefined } : i)),
         })),
       book,
-      updateSettings: (s) => setData((d) => ({ ...d, settings: { ...d.settings, ...s } })),
+      updateSettings: (s) => setData((d) => {
+        const settings = { ...d.settings, ...s };
+        const changed = playStore && route(settings) !== route(d.settings);
+        return {
+          ...d, settings,
+          ...(changed ? { items: d.items.map((i) => ({
+            ...i, pages: i.pages && Object.fromEntries(Object.entries(i.pages).map(([style, page]) => [
+              style, page.state === "queued" ? { ...page, state: "failed" as const, error: "Provider changed. Request this page again." } : page,
+            ])),
+          })) } : {}),
+        };
+      }),
     }),
     [data, loaded, addLink, addFile, addPictures, addText, addShared, patchItem, patchPage, book, requestApproval],
   );
