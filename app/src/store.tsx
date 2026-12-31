@@ -2,6 +2,7 @@ import { playStore } from "./play";
 import { loadPlayKeys, savePlayKeys, serializePlayNotes } from "./play-vault";
 import { mayDispatch, pageWorkActive, routeIdentity } from "./play-consent";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createLibraryPersistence } from "./library-persistence";
 import {
   createContext,
   useCallback,
@@ -66,6 +67,8 @@ export type NoteInput = { result: Summary; folderId?: string; url?: string };
 
 type Store = Data & {
   loaded: boolean;
+  loadError: boolean;
+  retryLoad: () => void;
   addLink: (text: string) => { ok: boolean; reason?: string };
   addFile: (file: VideoInput) => Promise<{ ok: boolean; reason?: string }>;
   /** Pictures shared together make one note. */
@@ -132,6 +135,13 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Data>(EMPTY);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const persistence = useMemo(() => createLibraryPersistence(AsyncStorage, KEY), []);
+  const retryLoad = useCallback(() => {
+    setLoadError(false);
+    setLoadAttempt((n) => n + 1);
+  }, []);
   const dataRef = useRef(data);
   dataRef.current = data;
   const running = useRef(new Set<string>());
@@ -163,12 +173,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ], { cancelable: true });
   }, []);
 
-  // Load once. Items left "processing" by a killed app go back to the queue.
+  // Load (or retry). Items left "processing" by a killed app go back to the queue.
+  // A failed load must never unlock writes or the empty placeholder library.
   useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then(async (raw) => {
-        if (!raw && !playStore) return;
-        const saved = raw ? JSON.parse(raw) as Data : EMPTY;
+    let active = true;
+    persistence
+      .load(async (record) => {
+        const saved = record === null ? EMPTY : record as unknown as Data;
         const settings = migrateSettings(saved.settings);
         if (playStore) {
           try {
@@ -180,7 +191,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             Alert.alert("Provider keys unavailable", "Your notes were loaded, but secure storage could not load or migrate your AI keys. Reopen the app or enter them again in Settings.");
           }
         }
-        setData({
+        return {
           ...EMPTY,
           ...saved,
           settings,
@@ -190,15 +201,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             pages: loadPages(i),
             ...(playStore ? { retryAt: undefined } : {}),
           })),
-        });
+        };
       })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-  }, []);
+      .then((hydrated) => {
+        if (!active) return;
+        setData(hydrated);
+        setLoaded(true);
+      })
+      .catch(() => { if (active) setLoadError(true); });
+    return () => { active = false; };
+  }, [loadAttempt, persistence]);
 
   useEffect(() => {
-    if (loaded) AsyncStorage.setItem(KEY, playStore ? serializePlayNotes(data) : JSON.stringify(data)).catch(() => {});
-  }, [data, loaded]);
+    if (loaded) persistence.save(playStore ? serializePlayNotes(data) : JSON.stringify(data)).catch(() => {});
+  }, [data, loaded, persistence]);
 
   const changeSettings = useCallback((s: Partial<Settings>) => setData((d) => {
     const settings = { ...d.settings, ...s };
@@ -466,6 +482,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({
       ...data,
       loaded,
+      loadError,
+      retryLoad,
       addLink,
       addFile,
       addPictures,
@@ -620,7 +638,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         changeSettings(s);
       },
     }),
-    [data, loaded, addLink, addFile, addPictures, addText, addShared, patchItem, patchPage, book, requestApproval, changeSettings],
+    [data, loaded, loadError, retryLoad, addLink, addFile, addPictures, addText, addShared, patchItem, patchPage, book, requestApproval, changeSettings],
   );
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

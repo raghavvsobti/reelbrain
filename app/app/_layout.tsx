@@ -3,7 +3,7 @@ import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { useEffect, useRef, type ReactNode } from "react";
-import { ActivityIndicator, Appearance, Platform, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Appearance, Modal, Platform, Pressable, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { InstagramFetcher } from "../src/components/InstagramFetcher";
 import { StoreProvider, useStore } from "../src/store";
@@ -66,7 +66,7 @@ function Themed({ children }: { children: ReactNode }) {
 function AppStack() {
   const t = useTheme();
   const dark = useDark();
-  const { loaded } = useStore();
+  const { loaded, loadError, retryLoad } = useStore();
   return (
     <>
       <StatusBar style={dark ? "light" : "dark"} />
@@ -92,7 +92,21 @@ function AppStack() {
           options={{ headerShown: false, animation: "fade", gestureEnabled: false }}
         />
       </Stack>
-      {playStore && !loaded && <View style={[StyleSheet.absoluteFill, { backgroundColor: t.bg, alignItems: "center", justifyContent: "center", zIndex: 20 }]}><ActivityIndicator color={t.accent} accessibilityLabel="Loading your notes" /></View>}
+      {!loaded && (
+        <Modal visible animationType="none" onRequestClose={() => {}}>
+          <View style={{ flex: 1, backgroundColor: t.bg, alignItems: "center", justifyContent: "center", padding: 28, gap: 16 }}>
+            {loadError ? (
+              <>
+                <Text accessibilityRole="header" style={{ color: t.text, fontSize: 22, fontWeight: "700", textAlign: "center" }}>Couldn't open your notes</Text>
+                <Text style={{ color: t.text, textAlign: "center", lineHeight: 22 }}>Your saved library hasn't been overwritten. Try loading it again. If this continues, don't clear app data or uninstall the app.</Text>
+                <Pressable accessibilityRole="button" onPress={retryLoad} style={{ borderColor: t.accent, borderWidth: 1, borderRadius: 12, paddingHorizontal: 24, paddingVertical: 12 }}>
+                  <Text style={{ color: t.text, fontWeight: "700" }}>Retry</Text>
+                </Pressable>
+              </>
+            ) : <ActivityIndicator color={t.accent} accessibilityLabel="Loading your notes" />}
+          </View>
+        </Modal>
+      )}
     </>
   );
 }

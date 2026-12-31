@@ -35,6 +35,8 @@ jobs:
         working-directory: app
       - run: node --experimental-strip-types scripts/play-vault.test.mjs
         working-directory: app
+      - run: node --experimental-strip-types scripts/library-persistence.test.mjs
+        working-directory: app
       - run: npm run typecheck
         working-directory: app
       - run: npx expo prebuild -p android --no-install
