@@ -5,7 +5,7 @@ import unittest
 from verify_play_artifacts import manifest, apk_certificate, aab_certificate, verify_elf
 
 A = "http://schemas.android.com/apk/res/android"
-BASE = f'<manifest xmlns:android="{A}" package="com.raghavvsobti.reelbrain" android:versionCode="100001"><uses-sdk android:targetSdkVersion="36"/>{{}}</manifest>'
+BASE = f'<manifest xmlns:android="{A}" package="com.raghavvsobti.reelbrain" android:versionCode="100001"><uses-sdk android:targetSdkVersion="36"/><application android:allowBackup="false" android:fullBackupContent="@xml/reelbrain_full_backup" android:dataExtractionRules="@xml/reelbrain_data_extraction"/>{{}}</manifest>'
 
 
 def elf(align, offset=0, vaddr=0):
@@ -26,6 +26,10 @@ class VerificationTest(unittest.TestCase):
             manifest(BASE.format('<uses-permission android:name="android.permission.READ_SMS"/>'), 100001)
         with self.assertRaises(AssertionError):
             manifest(BASE.format(""), 100002)
+        with self.assertRaises(AssertionError):
+            manifest(BASE.format("").replace('allowBackup="false"', 'allowBackup="true"'), 100001)
+        with self.assertRaises(AssertionError):
+            manifest(BASE.format("").replace('android:dataExtractionRules="@xml/reelbrain_data_extraction"', ""), 100001)
 
     def test_cert_digests(self):
         sha = "ab" * 32

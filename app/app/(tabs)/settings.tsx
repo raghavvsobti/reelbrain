@@ -1,7 +1,7 @@
 import { playStore } from "../../src/play";
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { PROVIDERS, PROVIDER_IDS, listModels, pickModel } from "../../src/providers";
 import { COST_NOTE } from "../../src/components/Cost";
 import { money, tokens } from "../../src/cost";
@@ -21,7 +21,7 @@ const THEMES: { id: ThemeMode; label: string; icon: IconName }[] = [
 
 export default function Settings() {
   const t = useTheme();
-  const { settings, updateSettings, spent } = useStore();
+  const { settings, updateSettings, saveProviderSettings, loaded, spent } = useStore();
   const router = useRouter();
 
   // Drafts. Nothing is stored until Save.
@@ -35,6 +35,8 @@ export default function Settings() {
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { if (loaded) { setProvider(settings.provider); setKeys(settings.keys); setModels(settings.models); } }, [loaded]);
 
   const info = PROVIDERS[provider];
   const model = models[provider] || info.defaultModel;
@@ -70,16 +72,26 @@ export default function Settings() {
     }
   };
 
-  const save = () => {
-    updateSettings({
-      provider,
-      keys: Object.fromEntries(PROVIDER_IDS.map((id) => [id, keys[id].trim()])) as SettingsData["keys"],
-      models: Object.fromEntries(
-        PROVIDER_IDS.map((id) => [id, models[id].trim() || PROVIDERS[id].defaultModel]),
-      ) as SettingsData["models"],
-    });
-    setSaved(true);
-    setTimeout(() => setSaved(false), 1800);
+  const save = async () => {
+    if (!loaded || saving) return;
+    setSaving(true);
+    try {
+      await saveProviderSettings({
+        provider,
+        keys: Object.fromEntries(PROVIDER_IDS.map((id) => [id, keys[id].trim()])) as SettingsData["keys"],
+        models: Object.fromEntries(
+          PROVIDER_IDS.map((id) => [id, models[id].trim() || PROVIDERS[id].defaultModel]),
+        ) as SettingsData["models"],
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1800);
+    } catch {
+      setSaved(false);
+      setNote("Could not securely save the provider keys. Try again; previous saved settings are unchanged.");
+      Alert.alert("Could not save", "Provider settings were not changed. Try saving again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -204,8 +216,9 @@ export default function Settings() {
 
       <Text style={{ color: t.muted, lineHeight: 21, marginBottom: space(3) }}>
         AI requests send selected content to the configured provider. When a model cannot read media, a different configured provider may receive the actual clip, images, or audio, and the summarizer receives the extracted notes. Provider retention, training and billing depend on your account and terms. Manual notes do not require an AI key. Only share material you have permission to process.
+        {playStore ? " Provider keys are stored in the Android credential store. ReelBrain disables standard Android cloud backup and excludes app data from device transfer; save important notes before clearing data or uninstalling." : ""}
       </Text>
-      <Button label={saved ? "Saved ✓" : "Save"} onPress={save} />
+      <Button label={saving ? "Saving…" : saved ? "Saved ✓" : "Save"} onPress={save} disabled={!loaded || saving} />
 
       <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border, marginTop: space(4) }]}>
         <Text style={{ color: t.text, fontSize: 17, fontWeight: "800", marginBottom: space(2) }}>Note types</Text>

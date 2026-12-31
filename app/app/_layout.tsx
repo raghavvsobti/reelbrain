@@ -3,7 +3,7 @@ import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Appearance, Platform } from "react-native";
+import { ActivityIndicator, Appearance, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { InstagramFetcher } from "../src/components/InstagramFetcher";
 import { StoreProvider, useStore } from "../src/store";
@@ -66,6 +66,7 @@ function Themed({ children }: { children: ReactNode }) {
 function AppStack() {
   const t = useTheme();
   const dark = useDark();
+  const { loaded } = useStore();
   return (
     <>
       <StatusBar style={dark ? "light" : "dark"} />
@@ -91,6 +92,7 @@ function AppStack() {
           options={{ headerShown: false, animation: "fade", gestureEnabled: false }}
         />
       </Stack>
+      {playStore && !loaded && <View style={[StyleSheet.absoluteFill, { backgroundColor: t.bg, alignItems: "center", justifyContent: "center", zIndex: 20 }]}><ActivityIndicator color={t.accent} accessibilityLabel="Loading your notes" /></View>}
     </>
   );
 }
