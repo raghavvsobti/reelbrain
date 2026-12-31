@@ -27,6 +27,10 @@ def manifest(xml, version):
     perms = {e.get(ANDROID + "name", "").split(".")[-1]
              for e in root if e.tag.startswith("uses-permission")}
     assert not perms & FORBIDDEN, f"Unexpected restricted permissions: {perms & FORBIDDEN}"
+    app = root.find("application")
+    assert app is not None and app.get(ANDROID + "allowBackup") == "false", "Play backup must be explicitly disabled"
+    for attr in ("fullBackupContent", "dataExtractionRules"):
+        assert app.get(ANDROID + attr, "").startswith("@"), f"Missing Play {attr} resource"
     return target_sdk, perms
 
 

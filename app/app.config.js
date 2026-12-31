@@ -3,9 +3,11 @@ module.exports = ({ config }) => {
   if (process.env.EXPO_PUBLIC_PLAY_STORE !== "1") return config;
   return {
     ...config,
+    plugins: [...(config.plugins || []), ["expo-secure-store", { configureAndroidBackup: false }], "./plugins/withPlayBackup"],
     android: {
       ...config.android,
       package: "com.raghavvsobti.reelbrain",
+      allowBackup: false,
       versionCode: Number(process.env.PLAY_VERSION_CODE || config.android.versionCode),
       blockedPermissions: [
         ...(config.android.blockedPermissions || []),

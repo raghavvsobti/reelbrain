@@ -1,6 +1,8 @@
 import { playStore } from "./play";
+import { loadPlayKeys, savePlayKeys, serializePlayNotes } from "./play-vault";
 import { mayDispatch, pageWorkActive, routeIdentity } from "./play-consent";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createLibraryPersistence } from "./library-persistence";
 import {
   createContext,
   useCallback,
@@ -65,6 +67,8 @@ export type NoteInput = { result: Summary; folderId?: string; url?: string };
 
 type Store = Data & {
   loaded: boolean;
+  loadError: boolean;
+  retryLoad: () => void;
   addLink: (text: string) => { ok: boolean; reason?: string };
   addFile: (file: VideoInput) => Promise<{ ok: boolean; reason?: string }>;
   /** Pictures shared together make one note. */
@@ -86,7 +90,8 @@ type Store = Data & {
   createFolder: (name: string) => Folder;
   renameFolder: (id: string, name: string) => void;
   deleteFolder: (id: string) => void;
-  updateSettings: (s: Partial<Settings>) => void;
+  updateSettings: (s: Partial<Omit<Settings, "keys">>) => void;
+  saveProviderSettings: (s: Pick<Settings, "provider" | "keys" | "models">) => Promise<void>;
   /** Books what an AI request used. Without a note it only counts in the total. */
   book: (use: Usage, on?: { id: string; part: string; name: string }) => void;
   /** Builds a version of a note in a style. With ask, changes the page it already has. */
@@ -130,6 +135,13 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Data>(EMPTY);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const persistence = useMemo(() => createLibraryPersistence(AsyncStorage, KEY), []);
+  const retryLoad = useCallback(() => {
+    setLoadError(false);
+    setLoadAttempt((n) => n + 1);
+  }, []);
   const dataRef = useRef(data);
   dataRef.current = data;
   const running = useRef(new Set<string>());
@@ -161,31 +173,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ], { cancelable: true });
   }, []);
 
-  // Load once. Items left "processing" by a killed app go back to the queue.
+  // Load (or retry). Items left "processing" by a killed app go back to the queue.
+  // A failed load must never unlock writes or the empty placeholder library.
   useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then((raw) => {
-        if (!raw) return;
-        const saved = JSON.parse(raw) as Data;
-        setData({
+    let active = true;
+    persistence
+      .load(async (record) => {
+        const saved = record === null ? EMPTY : record as unknown as Data;
+        const settings = migrateSettings(saved.settings);
+        if (playStore) {
+          try {
+            const vault = await import("expo-secure-store");
+            settings.keys = await loadPlayKeys(vault, PROVIDER_IDS, settings.keys);
+          } catch {
+            // Keep notes available; do not use or persist an unencrypted legacy key.
+            settings.keys = emptyKeys();
+            Alert.alert("Provider keys unavailable", "Your notes were loaded, but secure storage could not load or migrate your AI keys. Reopen the app or enter them again in Settings.");
+          }
+        }
+        return {
           ...EMPTY,
           ...saved,
-          settings: migrateSettings(saved.settings),
+          settings,
           items: (saved.items ?? []).map((i) => ({
             ...i,
             status: i.status === "processing" ? "pending" : i.status,
             pages: loadPages(i),
             ...(playStore ? { retryAt: undefined } : {}),
           })),
-        });
+        };
       })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-  }, []);
+      .then((hydrated) => {
+        if (!active) return;
+        setData(hydrated);
+        setLoaded(true);
+      })
+      .catch(() => { if (active) setLoadError(true); });
+    return () => { active = false; };
+  }, [loadAttempt, persistence]);
 
   useEffect(() => {
-    if (loaded) AsyncStorage.setItem(KEY, JSON.stringify(data)).catch(() => {});
-  }, [data, loaded]);
+    if (loaded) persistence.save(playStore ? serializePlayNotes(data) : JSON.stringify(data)).catch(() => {});
+  }, [data, loaded, persistence]);
+
+  const changeSettings = useCallback((s: Partial<Settings>) => setData((d) => {
+    const settings = { ...d.settings, ...s };
+    const changed = playStore && route(settings) !== route(d.settings);
+    return {
+      ...d, settings,
+      ...(changed ? { items: d.items.map((i) => ({
+        ...i, pages: i.pages && Object.fromEntries(Object.entries(i.pages).map(([style, page]) => [
+          style, page.state === "queued" ? { ...page, state: "failed" as const, error: "Provider changed. Request this page again." } : page,
+        ])),
+      })) } : {}),
+    };
+  }), []);
 
   const patchPage = useCallback((id: string, style: string, patch: Partial<PageInfo>) => {
     setData((d) => ({
@@ -440,6 +482,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({
       ...data,
       loaded,
+      loadError,
+      retryLoad,
       addLink,
       addFile,
       addPictures,
@@ -585,20 +629,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items: d.items.map((i) => (i.folderId === id ? { ...i, folderId: undefined } : i)),
         })),
       book,
-      updateSettings: (s) => setData((d) => {
-        const settings = { ...d.settings, ...s };
-        const changed = playStore && route(settings) !== route(d.settings);
-        return {
-          ...d, settings,
-          ...(changed ? { items: d.items.map((i) => ({
-            ...i, pages: i.pages && Object.fromEntries(Object.entries(i.pages).map(([style, page]) => [
-              style, page.state === "queued" ? { ...page, state: "failed" as const, error: "Provider changed. Request this page again." } : page,
-            ])),
-          })) } : {}),
-        };
-      }),
+      updateSettings: changeSettings,
+      saveProviderSettings: async (s) => {
+        if (playStore) {
+          const vault = await import("expo-secure-store");
+          await savePlayKeys(vault, PROVIDER_IDS, s.keys);
+        }
+        changeSettings(s);
+      },
     }),
-    [data, loaded, addLink, addFile, addPictures, addText, addShared, patchItem, patchPage, book, requestApproval],
+    [data, loaded, loadError, retryLoad, addLink, addFile, addPictures, addText, addShared, patchItem, patchPage, book, requestApproval, changeSettings],
   );
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
